@@ -503,7 +503,7 @@ export interface Toolchain {
 export function detectHost(): Host {
   const plat = hostPlatform();
   const os: OS =
-    plat === "linux"
+    plat === "linux" || plat === "openharmony"
       ? "linux"
       : plat === "darwin"
         ? "darwin"
@@ -714,7 +714,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
   // skip this (the host clang-cl's default arch is just the host's).
   const compilerArch = os === "windows" && host.os === "windows" ? clangTargetArch(toolchain.cc) : undefined;
   const arch = partial.arch ?? compilerArch ?? host.arch;
-  const abi: Abi | undefined = os === "linux" ? (partial.abi ?? detectLinuxAbi()) : os === "ohos" ? "musl" : undefined;
+  const abi: Abi | undefined = (os === "linux" || os === "openharmony") ? (partial.abi ?? detectLinuxAbi()) : os === "ohos" ? "musl" : undefined;
 
   const linux = os === "linux";
   const darwin = os === "darwin";

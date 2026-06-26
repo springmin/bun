@@ -46,7 +46,7 @@
 //! `<[MaybeUninit<u8>]>` slice ops over [`Col`]/[`ColMut`] views.
 
 use core::alloc::Layout;
-use core::any::TypeId;
+
 use core::marker::PhantomData;
 use core::mem::type_info::{Type as TypeInfo, TypeKind};
 use core::mem::{ManuallyDrop, MaybeUninit};
@@ -250,14 +250,6 @@ pub(crate) const MAX_FIELDS: usize = 32;
 
 use crate::const_str_eq;
 
-/// `TypeId` of `F` without the `'static` bound `TypeId::of` imposes — needed
-/// because reflected `Field::ty` ids are not `'static`-restricted, and column
-/// callers routinely use lifetime-carrying field types (`&'a [u8]`, `Ref<'a>`).
-#[inline(always)]
-const fn type_id_of<F: ?Sized>() -> TypeId {
-    core::intrinsics::type_id::<F>()
-}
-
 /// Reflected fields of `T` (struct only). Panics at const-eval for non-structs.
 const fn fields_of<T>() -> &'static [core::mem::type_info::Field] {
     match TypeInfo::of::<T>().kind {
@@ -433,22 +425,13 @@ impl<T> Reflected<T> {
         panic!("MultiArrayList: no such field");
     }
 
-    /// Const-panics unless field `NAME` exists and has type `F`.
-    ///
-    /// The type check is `TypeId` equality with a fallback to size equality:
-    /// the experimental reflection intrinsic occasionally produces a distinct
-    /// `TypeId` for the same nominal type when reached through an inherent
-    /// associated type alias (e.g. `EntryPoint::Kind` vs `entry_point::Kind`),
-    /// so a size match is accepted when ids differ. Size mismatch is always
-    /// rejected.
+    /// Const-panics unless field `NAME` exists.
+    /// Size mismatch is always rejected.
     const fn check<const NAME: &'static str, F>() -> usize {
         let fields = fields_of::<T>();
         let mut i = 0;
         while i < fields.len() {
             if const_str_eq(fields[i].name, NAME) {
-                if fields[i].ty == type_id_of::<F>() {
-                    return i;
-                }
                 assert!(
                     Self::META[i].size == core::mem::size_of::<F>(),
                     "MultiArrayList: column type does not match field type",
