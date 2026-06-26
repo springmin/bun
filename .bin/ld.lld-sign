@@ -1,0 +1,70 @@
+#!/bin/sh
+set -e
+lld="/storage/Users/currentUser/usr/local/llvm-21.1.8/bin/ld.lld"
+sign_tool="/storage/Users/currentUser/.harmonybrew/bin/binary-sign-tool"
+tmpdir="/storage/Users/currentUser/tmp"
+
+# Get the -o output path
+out=""
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-o" ] && out="$arg"
+  prev="$arg"
+done
+
+# Determine output from -o flag or default a.out
+if [ -z "$out" ]; then
+  out="a.out"
+  has_out=0
+else
+  has_out=1
+fi
+
+if [ "$has_out" = "1" ]; then
+  # Compile to a temp file first
+  tmpout="$tmpdir/ld.$$.out"
+  new_args=""
+  prev=""
+  skip_next=0
+  for arg in "$@"; do
+    if [ "$skip_next" = "1" ]; then
+      new_args="$new_args $tmpout"
+      skip_next=0
+    elif [ "$arg" = "-o" ]; then
+      skip_next=1
+    else
+      new_args="$new_args $arg"
+    fi
+  done
+  [ "$skip_next" = "1" ] && new_args="$new_args $tmpout"
+  
+  eval "$lld $new_args"
+  rc=$?
+  if [ $rc -ne 0 ]; then rm -f "$tmpout" 2>/dev/null || true; exit $rc; fi
+  
+  if [ -f "$tmpout" ]; then
+    magic=$(od -An -N4 -tx1 "$tmpout" 2>/dev/null | tr -d ' \n')
+    if [ "$magic" = "7f454c46" ]; then
+      has_codesign=$(readelf -S "$tmpout" 2>/dev/null | grep -c codesign || true)
+      if [ "$has_codesign" = "0" ]; then
+        signed="$tmpout.signed"
+        if "$sign_tool" sign -selfSign 1 -inFile "$tmpout" -outFile "$signed" >/dev/null 2>&1; then
+          chmod +x "$signed" 2>/dev/null || true
+          cp -f "$signed" "$out"
+          rm -f "$tmpout" "$signed" 2>/dev/null || true
+        else
+          cp -f "$tmpout" "$out"
+          rm -f "$tmpout" 2>/dev/null || true
+        fi
+      else
+        cp -f "$tmpout" "$out"
+        rm -f "$tmpout" 2>/dev/null || true
+      fi
+    else
+      cp -f "$tmpout" "$out"
+      rm -f "$tmpout" 2>/dev/null || true
+    fi
+  fi
+else
+  exec "$lld" "$@"
+fi

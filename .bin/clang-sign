@@ -1,0 +1,66 @@
+#!/bin/sh
+set -e
+clang_path="/storage/Users/currentUser/usr/local/llvm-21.1.8/bin/clang"
+sign_tool="/storage/Users/currentUser/.harmonybrew/bin/binary-sign-tool"
+tmpdir="/storage/Users/currentUser/tmp"
+
+orig_out=""
+has_link=1
+prev=""
+for arg in "$@"; do
+  [ "$prev" = "-o" ] && orig_out="$arg"
+  prev="$arg"
+  case "$arg" in -c|-E|-S|-M|-MM) has_link=0 ;; esac
+done
+if [ "$has_link" = "1" ] && [ -n "$orig_out" ]; then
+  tmpout="$tmpdir/objs.$$.tmp"
+  filtered=""
+  skip_next=0
+  for arg in "$@"; do
+    if [ "$skip_next" = "1" ]; then
+      filtered="$filtered -o $tmpout"
+      skip_next=0
+    elif [ "$arg" = "-o" ]; then
+      skip_next=1
+    else
+      filtered="$filtered $arg"
+    fi
+  done
+  [ "$skip_next" = "1" ] && filtered="$filtered -o $tmpout"
+  eval "$clang_path $filtered"
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    rm -f "$tmpout" 2>/dev/null || true
+    exit $rc
+  fi
+  if [ -f "$tmpout" ]; then
+    magic=$(od -An -N4 -tx1 "$tmpout" 2>/dev/null | tr -d ' \n')
+    if [ "$magic" = "7f454c46" ]; then
+      has_codesign=$(readelf -S "$tmpout" 2>/dev/null | grep -c codesign || true)
+      if [ "$has_codesign" = "0" ]; then
+        signed="$tmpout.signed"
+        if "$sign_tool" sign -selfSign 1 -inFile "$tmpout" -outFile "$signed" >/dev/null 2>&1; then
+          chmod +x "$signed" 2>/dev/null || true
+          cp -f "$signed" "$orig_out"
+  sleep 0.1 2>/dev/null || true
+          rm -f "$tmpout" "$signed" 2>/dev/null || true
+        else
+          cp -f "$tmpout" "$orig_out"
+    sleep 0.1 2>/dev/null || true
+          rm -f "$tmpout" 2>/dev/null || true
+        fi
+      else
+        cp -f "$tmpout" "$orig_out"
+    sleep 0.1 2>/dev/null || true
+        rm -f "$tmpout" 2>/dev/null || true
+      fi
+    else
+      cp -f "$tmpout" "$orig_out"
+    sleep 0.1 2>/dev/null || true
+      rm -f "$tmpout" 2>/dev/null || true
+    fi
+  fi
+else
+  exec "$clang_path" "$@"
+fi
+exit 0
