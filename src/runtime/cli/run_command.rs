@@ -821,7 +821,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
             let loaders = loaders_from_transform_options(loaders, bun_ast::Target::Bun).ok()?;
             crate::jsc_hooks::loader_for_path(&bun_resolver::fs::Path::init(path), &loaders)
         };
-        let is_in_memory = !ctx.runtime_options.eval.script.is_empty();
+        let is_in_memory = ctx.runtime_options.eval.has_eval || !ctx.runtime_options.eval.script.is_empty();
         let named = (!is_in_memory).then(|| loader.or_else(by_name)).flatten();
         // `[eval]`, `[stdin]`, and a name that says nothing.
         named.unwrap_or(Loader::Tsx)
@@ -1092,7 +1092,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
         vm.set_main(entry);
 
         if let Some(entry) = entry
-            && !ctx.runtime_options.eval.script.is_empty()
+            && (ctx.runtime_options.eval.has_eval || !ctx.runtime_options.eval.script.is_empty())
         {
             vm.module_loader.eval_source = Some(Box::new(bun_ast::Source::init_path_string(
                 entry,

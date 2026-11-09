@@ -26,6 +26,18 @@ describe("fake node cli", () => {
       expect(exitCode).toBe(0);
     }
   });
+  test("finds node after bun's own flags", () => {
+    using dir = tempDir("fake-node", { "index.js": `console.log("ran")` });
+    const { stdout, stderr, exitCode } = Bun.spawnSync({
+      cmd: [bunExe(), "--bun", "--cwd", String(dir), "node", "index.js"],
+      env: { ...bunEnv, NODE_ENV: undefined },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    expect(stderr.toString()).toBe("");
+    expect(stdout.toString().trim()).toBe("ran");
+    expect(exitCode).toBe(0);
+  });
   test("skips a node option instead of using it as the file", () => {
     using dir = tempDir("fake-node", { "index.js": `console.log("ran")` });
     const { stdout, stderr, exitCode } = Bun.spawnSync({
