@@ -2662,11 +2662,7 @@ pub(crate) fn ohos_sign_native_binaries(pkg_dir: &[u8]) {
         Ok(d) => d,
         Err(_) => return,
     };
-    let w = match Syscall::walker_skippable::walk(dir.fd(), &[], &[]) {
-        Ok(w) => w,
-        Err(_) => return,
-    };
-    let mut w = w;
+    let mut w = Syscall::walker_skippable::walk(dir.fd(), &[], &[]);
     while let Ok(Some(entry)) = w.next() {
         if entry.kind != Syscall::EntryKind::File {
             continue;

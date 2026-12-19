@@ -77,8 +77,8 @@
 
 | 组件 | 内容 |
 |---|---|
-| `src/io/posix_event_loop.rs` `epoll_rearm_watchdog` | ① `track/untrack`（仅 `Flags::EpollRearmWatch` opt-in 的 fd，当前 = Terminal PTY-master reader）② 后台线程按退避（250ms→1s）发**冗余 `CTL_MOD`** poke ③ **force-drain**：每 100ms tick 把 tracked userdata 交给 loop 线程（`us_wakeup_loop` → uWS post handler → `dispatch_pending`），对每个仍 tracked 的 FilePoll 强制 `update_flags(Readable)`+`on_update`（一次非阻塞读，EAGAIN 即无操作）④ SHUTDOWN/退出握手（`bun_core::add_exit_callback` + `is_exiting`，防退出期跨线程访问已释放 loop）⑤ `CTL_ADD` 遇 `EEXIST` 改发 `CTL_MOD`（关闭 fd 的内核残留项重指向）⑥ 开关：`BUN_DISABLE_EPOLL_REARM_WATCHDOG` |
-| `src/uws_sys/libuwsockets.cpp` + `src/uws_sys/Loop.rs` | `uws_loop_add_post_handler`（C 包装 → `uWS::Loop::addPostHandler`），force-drain 的 loop-thread 派发通道 |
+| `src/io/posix_event_loop.rs` `epoll_rearm_watchdog` | ① `track/untrack`（仅 `Flags::EpollRearmWatch` opt-in 的 fd，当前 = Terminal PTY-master reader）② 后台线程按退避（250ms→1s）发**冗余 `CTL_MOD`** poke ③ **force-drain**：每 100ms tick 把 tracked userdata 交给 loop 线程（`us_wakeup_loop` → uWS tick handler → `dispatch_pending`），对每个仍 tracked 的 FilePoll 强制 `update_flags(Readable)`+`on_update`（一次非阻塞读，EAGAIN 即无操作）④ SHUTDOWN/退出握手（`bun_core::add_exit_callback` + `is_exiting`，防退出期跨线程访问已释放 loop）⑤ `CTL_ADD` 遇 `EEXIST` 改发 `CTL_MOD`（关闭 fd 的内核残留项重指向）⑥ 开关：`BUN_DISABLE_EPOLL_REARM_WATCHDOG` |
+| `src/io/posix_event_loop.rs` + `src/uws_sys/libuwsockets.cpp` | force-drain 的 loop-thread 派发通道复用上游 `uws_loop_add_tick_handler`（C 包装 → `uWS::Loop::addTickHandler`）；上游移除 `addPostHandler` 后改为 tick handler |
 | `src/runtime/api/bun/Terminal.rs` | reader 启动即带 `EPOLL_REARM_WATCH`；初始空 writer `unregister_poll()`；`flush_kernel_buffered_output()`（close/dispose 前把内核缓冲尾读净，防 `await using` 提前关 fd 丢字节）；`deferred_exit`（同步完成的首读在其一次性通知丢失前暂存、init 末尾回放） |
 | `packages/bun-usockets/src/eventing/epoll_kqueue.c` | mimalloc 空闲交接在 OHOS 下 **1ms 限速**（防每次 park 一次 futex 唤醒+owner 自旋）；`has_epoll_pwait2=0` 既定 |
 

@@ -71,7 +71,7 @@ SYSROOT="${OHOS_SYSROOT:-$HOMEBREW_PREFIX/opt/ohos-sdk/native/sysroot}"
 export PATH="$LLVM_HOME/bin:$LLD_HOME/bin:$PATH"
 
 WEBKIT_SRC="${WEBKIT_SRC:-/storage/Users/currentUser/springsources/WebKit}"
-WEBKIT_COMMIT=$(grep "export const WEBKIT_VERSION" "$REPO_ROOT/scripts/build/deps/webkit.ts" | head -1 | sed 's/.*"\([a-f0-9]\{40\}\)".*/\1/')
+WEBKIT_COMMIT=$(grep "export const WEBKIT_VERSION" "$REPO_ROOT/scripts/build/deps/webkit.ts" | head -1 | grep -oE '[0-9a-f]{40}' | head -1)
 [ -z "$WEBKIT_COMMIT" ] && { err "无法从 scripts/build/deps/webkit.ts 解析 WEBKIT_VERSION"; exit 1; }
 
 # ICU: brew icu4c@78 (OHOS 原生安装, 与上游 bundled ICU 78.3 一致)。
@@ -413,7 +413,7 @@ CROSSXX
   export RUSTC="$RUST_HOME/bin/rustc"
 
   # OHOS 专用
-  export OHOS_LLVM_PREFIX="$LLVM21"
+  export OHOS_LLVM_PREFIX="$LLVM_HOME"
   export BUN_WEBKIT_PATH="$WEBKIT_SRC"
   # webkit.ts takes a static ICU from BUN_ICU_ROOT on Linux; build/ohos-icu/target is that include/ + lib/.
   export BUN_ICU_ROOT="$ICU_TARGET"
@@ -509,7 +509,7 @@ PYEOF
   fi
   xargs rm -f < "$STALE_ABI_LIST"
   rm -f "$STALE_ABI_LIST"
-  ok "已清除陈旧 ABI 对象, ninja 将用 llvm@21 重编它们"
+  ok "已清除陈旧 ABI 对象, scripts/build.ts 将用统一 llvm 工具链重编它们"
 }
 
 # ─── 阶段7: 构建 Bun ───────────────────────────────────────────────────────
@@ -521,75 +521,29 @@ phase_build() {
 
   local cache_dir="$HOME/.bun/build-cache"
   mkdir -p "$cache_dir"
+  local jobs="${NINJA_JOBS:-$(nproc)}"
 
-  # build-script 签名工具 (OHOS 内核拒绝 exec 未签名 ELF)
-  sign_build_scripts() {
-    local rust_target="$OUTDIR/rust-target"
-    find "$rust_target/release/build" -name "build-script-build" -type f 2>/dev/null | while read -r f; do
-      if ! readelf -S "$f" 2>/dev/null | grep -q codesign; then
-        local tmp_f="${f}.unsigned"
-        mv "$f" "$tmp_f" 2>/dev/null && \
-        binary-sign-tool sign -selfSign 1 -inFile "$tmp_f" -outFile "$f" >/dev/null 2>&1 && \
-        chmod 755 "$f" 2>/dev/null
-        rm -f "$tmp_f" 2>/dev/null
-      fi
-    done
-    # 清除 stamp 迫使 cargo 重跑 build-script
-    find "$rust_target/release/build" -name "output" -type f 2>/dev/null | while read -r stamp; do
-      rm -f "$stamp" 2>/dev/null
-    done
-  }
+  # 上游已移除 Ninja/configure-only 两段式流程：scripts/build.ts 现在自己
+  # 构造并执行构建图（configure.json + 内置调度器），直接运行即可。
+  # LTO off: OHOS 工具链未验证 LTO（WebKit/链接器）。
+  if "$BUN" scripts/build.ts \
+    --profile=release \
+    --os=ohos \
+    --arch=aarch64 \
+    --webkit=local \
+    --lto=off \
+    --trimmable=on \
+    --canary="${CANARY:-off}" \
+    --cache-dir="$cache_dir" \
+    --ohos-sdk-root="$OHOS_SDK" \
+    --ohos-sysroot="$SYSROOT" \
+    -j"$jobs" \
+    2>&1 | tee "$TMPDIR/build.log"; then
+    ok "编译成功!"
+    return 0
+  fi
 
-  local attempt=0
-  local max_attempts=10
-  while [ $attempt -lt $max_attempts ]; do
-    attempt=$((attempt + 1))
-    info "编译尝试 #$attempt"
-
-    # 1. 只 configure (生成 build.ninja), 不运行 ninja
-    # LTO off: upstream now defaults ThinLTO on for every release build
-    # (config.ts), which flips WebKit's CMAKE_BUILD_TYPE RelWithDebInfo ->
-    # Release and invalidates the existing WebKit build dir. OHOS has never
-    # been validated with LTO; keep the previous codegen.
-    # Version: upstream release binaries report "1.4.4+<commit>" (canary off),
-    # so a release build defaults to --canary=off. Set CANARY=on for a canary
-    # build ("1.4.4-canary.1+<commit>").
-    if ! "$BUN" scripts/build.ts \
-      --profile=release \
-      --os=ohos \
-      --arch=aarch64 \
-      --webkit=local \
-      --lto=off \
-      --trimmable=on \
-      --canary="${CANARY:-off}" \
-      --cache-dir="$cache_dir" \
-      --ohos-sdk-root="$OHOS_SDK" \
-      --ohos-sysroot="$SYSROOT" \
-      --configure-only \
-      2>&1 | tee "$TMPDIR/build.log"; then
-      err "configure 失败 (查看 $TMPDIR/build.log)"
-      return 1
-    fi
-
-    # 2. 运行 ninja 编译 (并行度 NINJA_JOBS)
-    if ninja -C "$OUTDIR" -j"$NINJA_JOBS" bun 2>&1 | tee "$TMPDIR/build.log"; then
-      ok "编译成功!"
-      return 0
-    fi
-
-    # 3. 检测可恢复错误 (Text file busy / Permission denied — build-script 签名问题)
-    if grep -qaE "Text file busy|Permission denied|could not execute process" "$TMPDIR/build.log"; then
-      warn "检测到 build-script 签名问题, 修复后重试..."
-      sign_build_scripts
-      sync
-      sleep 1
-    else
-      err "编译失败, 非签名问题 (查看 $TMPDIR/build.log)"
-      return 1
-    fi
-  done
-
-  err "重试 $max_attempts 次后仍失败"
+  err "编译失败 (查看 $TMPDIR/build.log)"
   return 1
 }
 

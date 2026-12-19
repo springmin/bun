@@ -207,31 +207,34 @@ pub(crate) fn openat2(
         let _ = (dir, path, flags, mode, resolve);
         return Err(libc::ENOSYS);
     }
-    #[repr(C)]
-    struct OpenHow {
-        flags: u64,
-        mode: u64,
-        resolve: u64,
+    #[cfg(not(target_env = "ohos"))]
+    {
+        #[repr(C)]
+        struct OpenHow {
+            flags: u64,
+            mode: u64,
+            resolve: u64,
+        }
+        let how = OpenHow {
+            flags: u64::from(flags as u32),
+            mode: u64::from(mode & !libc::S_IFMT),
+            resolve: resolve.bits(),
+        };
+        let (how, size) = (&raw const how, size_of::<OpenHow>());
+        // SAFETY: `path` is NUL-terminated, and `how` is readable for `size` bytes.
+        retry(|| unsafe {
+            raw_or_libc!(
+                syscall_at(
+                    libc::SYS_openat2,
+                    dir,
+                    path,
+                    [how.expose_provenance(), size]
+                ),
+                libc::syscall(libc::SYS_openat2, dir.native(), c_path(path), how, size),
+            )
+        })
+        .map(to_fd)
     }
-    let how = OpenHow {
-        flags: u64::from(flags as u32),
-        mode: u64::from(mode & !libc::S_IFMT),
-        resolve: resolve.bits(),
-    };
-    let (how, size) = (&raw const how, size_of::<OpenHow>());
-    // SAFETY: `path` is NUL-terminated, and `how` is readable for `size` bytes.
-    retry(|| unsafe {
-        raw_or_libc!(
-            syscall_at(
-                libc::SYS_openat2,
-                dir,
-                path,
-                [how.expose_provenance(), size]
-            ),
-            libc::syscall(libc::SYS_openat2, dir.native(), c_path(path), how, size),
-        )
-    })
-    .map(to_fd)
 }
 
 #[inline]

@@ -446,27 +446,6 @@ void us_internal_loop_wait(struct us_loop_t *loop, const struct timespec *timeou
     loop->current_ready_poll = 0;
 }
 
-#ifdef LIBUS_USE_EPOLL
-    /* A zero timespec already has a fast path in ep_poll (fs/eventpoll.c):
-     * it sets timed_out=1 (line 1952) and returns before any scheduler
-     * interaction (line 1975). No equivalent of KEVENT_FLAG_IMMEDIATE needed. */
-    loop->num_ready_polls = bun_epoll_pwait2(loop->fd, loop->ready_polls, LIBUS_MAX_READY_POLLS, timeout);
-#else
-    loop->num_ready_polls = bun_kevent64_wait(loop->fd, loop->ready_polls, LIBUS_MAX_READY_POLLS,
-        /* When we won't idle (pending wakeups or zero timeout), use KEVENT_FLAG_IMMEDIATE.
-         * In XNU's kqueue_scan (bsd/kern/kern_event.c):
-         *  - KEVENT_FLAG_IMMEDIATE: returns immediately after kqueue_process() (line 8031)
-         *  - Zero timespec without the flag: falls through to assert_wait_deadline (line 8039)
-         *    and thread_block (line 8048), doing a full context switch cycle (~14us) even
-         *    though the deadline is already in the past. */
-        will_idle ? 0 : KEVENT_FLAG_IMMEDIATE,
-        timeout);
-#endif
-
-    /* Anything that stops a poll from here on scrubs this batch (us_internal_loop_update_pending_ready_polls). */
-    loop->current_ready_poll = 0;
-}
-
 void us_internal_loop_dispatch(struct us_loop_t *loop) {
     us_internal_dispatch_ready_polls(loop);
     us_internal_drain_ready_polls(loop);

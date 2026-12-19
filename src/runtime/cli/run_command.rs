@@ -624,7 +624,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
             match this_transpiler.resolver.read_dir_info(top_level_dir) {
                 #[cfg(target_env = "ohos")]
                 Err(err)
-                    if with_linker
+                    if with_tsconfig
                         && (err == bun_resolver::Error::Sys(bun_errno::SystemErrno::EPERM)
                             || err == bun_resolver::Error::Sys(bun_errno::SystemErrno::EACCES)) =>
                 {
@@ -646,7 +646,7 @@ Full documentation is available at <magenta>https://bun.com/docs/cli/run<r>
                     return Err(err.into());
                 }
                 #[cfg(target_env = "ohos")]
-                Ok(None) if with_linker => None,
+                Ok(None) if with_tsconfig => None,
                 Ok(None) => {
                     let _ = ctx.log.print(Output::error_writer());
                     pretty_errorln!("<r><red>error<r><d>:<r> could not read the current directory");

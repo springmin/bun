@@ -2846,19 +2846,6 @@ pub(crate) fn inject(
             {
                 bun_sys::c::fchmod(cloned_executable_fd.native(), 0o755);
             }
-            #[cfg(target_env = "ohos")]
-            {
-                use std::os::unix::ffi::OsStrExt;
-                let out_path = std::path::Path::new(std::ffi::OsStr::from_bytes(zname.as_bytes()));
-                // The base bun binary is already signed, but we've appended
-                // the JS bundle after the original signature. Strip the old
-                // .codesign and sign the modified file so the signature
-                // covers the entire standalone binary. Silent: a failure
-                // must not pollute stderr (test assertions like
-                // stderr.not.toContain("error:") would trip); the runtime
-                // reports the real load error.
-                let _ = bun_sys::ensure_signed_inplace(out_path);
-            }
             return Some(());
         }
         _ => {
@@ -3424,26 +3411,26 @@ pub fn to_executable(
                 )));
             }
         }
+    }
 
-        // OHOS: compiled binaries need a .codesign section to execute. The
-        // base bun binary carries a signature, and appending the JS bundle
-        // invalidates it while the stale .codesign section remains — so
-        // has_codesign() would report true and skip the re-sign, leaving an
-        // invalid signature the kernel rejects. `ensure_signed_inplace`
-        // strips and re-signs, and skips files this process already signed
-        // unchanged.
-        #[cfg(target_env = "ohos")]
-        {
-            if !outfile.is_empty() {
-                use std::os::unix::ffi::OsStrExt;
-                let p = std::path::Path::new(std::ffi::OsStr::from_bytes(outfile));
-                if p.exists() {
-                    // Silent: a failure here must not pollute stderr
-                    // (test assertions like stderr.not.toContain("error:")
-                    // would trip); the user's exec of the output reports
-                    // the real error.
-                    let _ = bun_sys::ensure_signed_inplace(p);
-                }
+    // OHOS: compiled binaries need a .codesign section to execute. The
+    // base bun binary carries a signature, and appending the JS bundle
+    // invalidates it while the stale .codesign section remains — so
+    // has_codesign() would report true and skip the re-sign, leaving an
+    // invalid signature the kernel rejects. `ensure_signed_inplace`
+    // strips and re-signs, and skips files this process already signed
+    // unchanged.
+    #[cfg(target_env = "ohos")]
+    {
+        if !outfile.is_empty() {
+            use std::os::unix::ffi::OsStrExt;
+            let p = std::path::Path::new(std::ffi::OsStr::from_bytes(outfile));
+            if p.exists() {
+                // Silent: a failure here must not pollute stderr
+                // (test assertions like stderr.not.toContain("error:")
+                // would trip); the user's exec of the output reports
+                // the real error.
+                let _ = bun_sys::ensure_signed_inplace(p);
             }
         }
     }

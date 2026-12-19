@@ -38,8 +38,6 @@ use bun_collections::{
 };
 use bun_core::fmt::PushFmt as _;
 use bun_core::{Global, Output, fast_random, fmt as bun_fmt};
-#[cfg(target_env = "ohos")]
-use bun_core::strings;
 use bun_paths::{self as paths, Path};
 use bun_semver as semver;
 use bun_sys::{self as sys, Fd};
@@ -2475,7 +2473,7 @@ pub(crate) fn install_isolated_packages(
         // node_modules to sign any .so/.node files.
         #[cfg(target_env = "ohos")]
         {
-            let top = strings::without_trailing_slash(FileSystem::instance().top_level_dir());
+            let top = FileSystem::get().top_level_dir_without_trailing_slash();
             let mut nm = top.to_vec();
             nm.extend_from_slice(b"/node_modules");
             crate::package_installer::ohos_sign_native_binaries(&nm);

@@ -382,7 +382,7 @@ pub(crate) fn load(
     {
         use bun_install::npm::OperatingSystem;
         const LEGACY_ALL: u16 = OperatingSystem::ALL_VALUE & !OperatingSystem::OPENHARMONY;
-        for meta in lockfile.packages.items_meta_mut() {
+        for meta in lockfile.packages.items_meta_mut().iter_mut() {
             if meta.os.0 == LEGACY_ALL || meta.os.0 == OperatingSystem::NONE.0 {
                 meta.os = OperatingSystem::ALL;
             }

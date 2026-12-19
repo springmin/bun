@@ -356,8 +356,8 @@ impl UDPSocketConfig {
                         // (`getaddrinfo ENOTFOUND <hostname>` with syscall and
                         // hostname set) rather than a raw EINVAL: callers match on
                         // that shape.
-                        let err = crate::dns_jsc::cares_jsc::system_error_with_syscall_and_hostname(
-                            c_ares::Error::ENOTFOUND,
+                        let err = crate::dns_jsc::answer_jsc::system_error_with_syscall_and_hostname(
+                            bun_dns_client::Error::ENOTFOUND,
                             b"getaddrinfo",
                             bytes,
                         );

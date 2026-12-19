@@ -422,6 +422,9 @@ impl FilePoll {
             // SAFETY: `watcher_fd` is the epoll instance of `loop_`, whose dispatch decodes a
             // `Pollable`. `reset` removes the entry, or leaves one that `EPOLLONESHOT` disarmed
             // when it fired, which is not reported again. `Store::put` then holds the slot back,
+            // marked `IgnoreUpdates`, until a tick returns, when no event fetched for it is left.
+            #[cfg_attr(not(target_env = "ohos"), allow(unused_mut))]
+            let mut ctl = unsafe { linux::epoll_ctl(watcher_fd, op, fd.native(), &event) };
             self.set_flag(Flags::WasEverRegistered);
             #[cfg(target_env = "ohos")]
             if op == EPOLL::CTL_ADD && sys::get_errno(ctl) == sys::E::EEXIST {
@@ -439,7 +442,7 @@ impl FilePoll {
                 self.deactivate(loop_);
                 return errno;
             }
-            if flag == Flags::Readable && self.flags.get().contains(Flags::EpollRearmWatch) {
+            if flag == PollKind::Readable && self.flags.get().contains(Flags::EpollRearmWatch) {
                 epoll_rearm_watchdog::track(loop_, watcher_fd, fd.native(), flags, event.u64);
             }
         }
@@ -1074,8 +1077,7 @@ mod epoll_rearm_watchdog {
     /// the value behind it is never read.
     static POST_HANDLER_KEY: u8 = 0;
 
-    extern "C" fn dispatch_pending(ctx: *mut c_void, _loop: *mut Loop) {
-        let _ = ctx;
+    extern "C" fn dispatch_pending(_key: *const c_void) {
         // Shutdown-window dispatch: a wakeup already in flight can land one
         // last post phase during teardown. Owners may be mid-teardown; drain
         // and bail instead of running update_flags + on_update.
@@ -1120,11 +1122,9 @@ mod epoll_rearm_watchdog {
 
     unsafe extern "C" {
         fn us_wakeup_loop(loop_: *mut Loop);
-        fn uws_loop_add_post_handler(
-            loop_: *mut Loop,
-            key: *mut c_void,
-            handler: unsafe extern "C" fn(*mut c_void, *mut Loop),
-            ctx: *mut c_void,
+        fn uws_loop_add_tick_handler(
+            key: *const c_void,
+            handler: extern "C" fn(*const c_void),
         );
     }
 
@@ -1161,11 +1161,9 @@ mod epoll_rearm_watchdog {
             // SAFETY: `loop_ptr` is the live JS loop this FilePoll registered
             // on; the handler runs on that loop's thread.
             unsafe {
-                uws_loop_add_post_handler(
-                    loop_ptr as *mut Loop,
-                    &raw const POST_HANDLER_KEY as *mut c_void,
+                uws_loop_add_tick_handler(
+                    &raw const POST_HANDLER_KEY as *const c_void,
                     dispatch_pending,
-                    core::ptr::null_mut(),
                 );
             }
             let _ = std::thread::Builder::new()
@@ -1267,9 +1265,6 @@ mod epoll_rearm_watchdog {
     }
 }
 
-            // as `Released`, until a tick returns, when no event fetched for it is left.
-            #[cfg_attr(not(target_env = "ohos"), allow(unused_mut))]
-            let mut ctl = unsafe { linux::epoll_ctl(watcher_fd, op, fd.native(), &event) };
 impl Flags {
     #[cfg(any(target_os = "macos", target_os = "freebsd"))]
     pub(crate) fn from_kqueue_event(kqueue_event: &KQueueEvent) -> FlagsSet {

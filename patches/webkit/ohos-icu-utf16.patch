@@ -1,5 +1,5 @@
 diff --git a/Source/JavaScriptCore/runtime/RegExp.h b/Source/JavaScriptCore/runtime/RegExp.h
-index ec504740a8f0..59e99e0a5001 100644
+index 5cbc7738..4ad4ae6d 100644
 --- a/Source/JavaScriptCore/runtime/RegExp.h
 +++ b/Source/JavaScriptCore/runtime/RegExp.h
 @@ -28,6 +28,7 @@
@@ -11,19 +11,19 @@ index ec504740a8f0..59e99e0a5001 100644
  #include <wtf/BitSet.h>
  #include <wtf/FixedVector.h>
 diff --git a/Source/WTF/wtf/text/StringConcatenate.h b/Source/WTF/wtf/text/StringConcatenate.h
-index dd85597e94ff..6bd39d773757 100644
+index 82a66e12..452670f9 100644
 --- a/Source/WTF/wtf/text/StringConcatenate.h
 +++ b/Source/WTF/wtf/text/StringConcatenate.h
-@@ -28,6 +28,7 @@
- #include <atomic>
+@@ -29,6 +29,7 @@
  #include <cstring>
  #include <functional>
+ #include <span>
 +#include <unicode/uchar.h>
  #include <wtf/CheckedArithmetic.h>
  #include <wtf/StdLibExtras.h>
  #include <wtf/text/AtomString.h>
 diff --git a/Source/WTF/wtf/text/StringView.h b/Source/WTF/wtf/text/StringView.h
-index 9c3c755e33e6..f591958b53c0 100644
+index fb9665e4..dc7b4fe8 100644
 --- a/Source/WTF/wtf/text/StringView.h
 +++ b/Source/WTF/wtf/text/StringView.h
 @@ -27,6 +27,7 @@
@@ -33,4 +33,4 @@ index 9c3c755e33e6..f591958b53c0 100644
 +#include <unicode/utf16.h>
  #include <wtf/Forward.h>
  #include <wtf/RetainPtr.h>
- #include <wtf/Vector.h>
+ #include <wtf/SwiftBridging.h>

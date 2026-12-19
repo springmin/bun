@@ -1520,6 +1520,7 @@ mod safe_libc {
         ) -> c_int;
         pub(crate) safe fn truncate(path: CStrRef<'_>, len: libc::off_t) -> c_int;
         pub(crate) safe fn chmod(path: CStrRef<'_>, mode: libc::mode_t) -> c_int;
+        #[cfg(not(target_env = "ohos"))]
         pub(crate) safe fn fchmodat(
             dir: c_int,
             path: CStrRef<'_>,

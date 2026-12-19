@@ -363,7 +363,7 @@ impl<'a> State<'a> {
         for handle in self.handles.iter_mut() {
             // Not started yet (waiting on a dependency) or already finished
             // and closed: neither has an fd this may touch.
-            if handle.finished || handle.process.is_none() {
+            if handle.process.as_ref().is_none_or(|slot| slot.finished) {
                 continue;
             }
             read_any |= handle.stdout_reader.drain_available();

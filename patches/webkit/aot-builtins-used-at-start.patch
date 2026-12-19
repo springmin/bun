@@ -1,8 +1,8 @@
 diff --git a/Source/JavaScriptCore/aot/facts/AOTFactsOfProgram.cpp b/Source/JavaScriptCore/aot/facts/AOTFactsOfProgram.cpp
-index d940e11cee69..dcb1608cb04d 100644
+index c995d5fd..ec4ec8bf 100644
 --- a/Source/JavaScriptCore/aot/facts/AOTFactsOfProgram.cpp
 +++ b/Source/JavaScriptCore/aot/facts/AOTFactsOfProgram.cpp
-@@ -3544,7 +3544,7 @@ public:
+@@ -3777,7 +3777,7 @@ public:
      Vector<FeatureUseRecord> run(std::span<const BuiltinUseRecord>);
  
  private:
@@ -11,7 +11,7 @@ index d940e11cee69..dcb1608cb04d 100644
  
      void collectUses(std::span<const BuiltinUseRecord>, bool namedAtRunTime);
      void visitRowsThatWait();
-@@ -3590,6 +3590,7 @@ private:
+@@ -3828,6 +3828,7 @@ private:
      BitVector m_makersNameFeatures;
      BitVector m_makersNameFeaturesOfConstructor;
      BitVector m_isLetGo;
@@ -19,7 +19,7 @@ index d940e11cee69..dcb1608cb04d 100644
      BitVector m_isBoundAtSite;
      Vector<FeatureUseRecord> m_records;
  };
-@@ -3606,6 +3607,7 @@ FeaturesOfProgramFacts::FeaturesOfProgramFacts(const InputsOfProgramFacts& input
+@@ -3844,6 +3845,7 @@ FeaturesOfProgramFacts::FeaturesOfProgramFacts(const InputsOfProgramFacts& input
      , m_unseenCodeMayRun(unseenCodeMayRun)
      , m_isNamed(m_builtins.builtinCount())
      , m_codeMayRun(m_builtins.builtinCount())
@@ -27,7 +27,7 @@ index d940e11cee69..dcb1608cb04d 100644
      , m_madeClasses(m_builtins.classCount())
  {
      m_witnesses.fill(noWitness, m_builtins.builtinCount());
-@@ -3647,6 +3649,9 @@ void FeaturesOfProgramFacts::collectUses(std::span<const BuiltinUseRecord> recor
+@@ -3885,6 +3887,9 @@ void FeaturesOfProgramFacts::collectUses(std::span<const BuiltinUseRecord> recor
          if ((uses - OptionSet<BuiltinUse> { BuiltinUse::Tested }).isEmpty())
              continue;
          noteCodeMayRun(builtin, record.witness);
@@ -37,7 +37,7 @@ index d940e11cee69..dcb1608cb04d 100644
          if (uses.contains(BuiltinUse::Escaped))
              m_isLetGo.set(builtin.index());
          if (namedAtRunTime || (uses - usesThatNameNothing).isEmpty())
-@@ -3917,18 +3922,27 @@ void FeaturesOfProgramFacts::visitRow(BuiltinID builtin)
+@@ -4155,20 +4160,29 @@ void FeaturesOfProgramFacts::visitRow(BuiltinID builtin)
  {
      const Builtin& entry = m_builtins.at(builtin);
      Witness witness = m_witnesses[builtin.index()];
@@ -58,9 +58,11 @@ index d940e11cee69..dcb1608cb04d 100644
      }
      if (!makersRoot && (entry.kind == BuiltinKind::Function || entry.kind == BuiltinKind::Accessor || entry.kind == BuiltinKind::Prototype) && entry.holder) {
          const Builtin& holder = m_builtins.at(m_builtins.canonicalID(entry.holder));
--        if (holder.kind == BuiltinKind::Constructor && !holder.flags.contains(BuiltinFlag::EvaluatesText))
+         // A function has the features of its class unless its row says that it has none.
+         bool needsNothingOfClass = entry.kind == BuiltinKind::Function && m_builtins.featureUsesOf(builtin).empty();
+-        if (holder.kind == BuiltinKind::Constructor && !holder.flags.contains(BuiltinFlag::EvaluatesText) && !needsNothingOfClass)
 -            noteCodeMayRun(m_builtins.canonicalID(entry.holder), witness);
-+        if (holder.kind == BuiltinKind::Constructor && !holder.flags.contains(BuiltinFlag::EvaluatesText)) {
++        if (holder.kind == BuiltinKind::Constructor && !holder.flags.contains(BuiltinFlag::EvaluatesText) && !needsNothingOfClass) {
 +            BuiltinID holderID = m_builtins.canonicalID(entry.holder);
 +            noteCodeMayRun(holderID, witness);
 +            if (usedAtStart)
@@ -69,7 +71,7 @@ index d940e11cee69..dcb1608cb04d 100644
      }
      for (const BuiltinOverload& overload : m_builtins.overloadsOf(builtin))
          noteTypesThatOverloadMakes(overload, witness);
-@@ -4040,8 +4054,11 @@ Vector<FeatureUseRecord> FeaturesOfProgramFacts::run(std::span<const BuiltinUseR
+@@ -4281,11 +4295,17 @@ Vector<FeatureUseRecord> FeaturesOfProgramFacts::run(std::span<const BuiltinUseR
      m_codeMayRunWithoutNamesFromRunTime = m_codeMayRun;
      collectUses(uses, true);
      visitRowsThatWait();
@@ -80,18 +82,25 @@ index d940e11cee69..dcb1608cb04d 100644
          appendRecordsOf(BuiltinID(static_cast<uint32_t>(index)));
 +    }
      sortRecordsAndMarkUnnamed();
+-    for (size_t index : m_codeMayRun)
++    for (size_t index : m_codeMayRun) {
++        if (m_isUsedAtStart.get(index))
++            continue;
+         m_records.append(FeatureUseRecord { static_cast<uint32_t>(RemovableFeature::BuiltinFunctions), static_cast<uint32_t>(index), m_witnesses[index], FeatureUseKind::Named });
++    }
      return WTF::move(m_records);
  }
-@@ -4611,7 +4628,7 @@ private:
+ 
+@@ -4900,7 +4920,7 @@ private:
      void followRequestsOfEvaluatedModules();
      void evaluate(ModuleID, const Witness&);
  
 -    void letGo(BuiltinID canonical, const Witness&);
 +    void letGo(BuiltinID canonical, const Witness&, bool atStart = false);
+     void noteReadsOffNativeModules();
      void lookThrough(BuiltinID canonicalHolder);
      void spreadBelow(BuiltinID canonicalHolder);
-     void findMembersOffUnknownValues(BuiltinID canonicalHolder);
-@@ -4700,6 +4717,7 @@ private:
+@@ -4996,6 +5016,7 @@ private:
      BitVector m_isNamedByOperation;
      Vector<Witness> m_witnessesOfEscapes;
      BitVector m_isLetGo;
@@ -99,15 +108,15 @@ index d940e11cee69..dcb1608cb04d 100644
      bool m_followsClimbsFromWhatIsLetGo { false };
      bool m_climberMayBeHandedWhatNobodyKnows { false };
      BitVector m_isOutOfSight;
-@@ -4831,6 +4849,7 @@ BuilderOfProgramFacts::BuilderOfProgramFacts(const InputsOfProgramFacts& inputs,
+@@ -5132,6 +5153,7 @@ BuilderOfProgramFacts::BuilderOfProgramFacts(const InputsOfProgramFacts& inputs,
      , m_program(tables.program)
      , m_isNamedByOperation(m_builtins.builtinCount())
      , m_isLetGo(m_builtins.builtinCount())
 +    , m_isUsedAtStart(m_builtins.builtinCount())
      , m_isOutOfSight(m_builtins.builtinCount())
      , m_isCalledOutOfSightOfLink(m_builtins.builtinCount())
-     , m_isCalledWithoutRow(m_builtins.builtinCount())
-@@ -5733,16 +5752,20 @@ void BuilderOfProgramFacts::noteEvaluated(ModuleID id)
+     , m_isAppliedInSight(m_builtins.builtinCount())
+@@ -6099,16 +6121,20 @@ void BuilderOfProgramFacts::noteEvaluated(ModuleID id)
      followRequestsOfEvaluatedModules();
  }
  
@@ -132,7 +141,7 @@ index d940e11cee69..dcb1608cb04d 100644
      m_holdersToSpreadBelow.append(canonical);
      lookThrough(canonical);
  }
-@@ -5756,9 +5779,17 @@ void BuilderOfProgramFacts::lookThrough(BuiltinID canonicalHolder)
+@@ -6140,9 +6166,17 @@ void BuilderOfProgramFacts::lookThrough(BuiltinID canonicalHolder)
  void BuilderOfProgramFacts::spreadBelow(BuiltinID canonicalHolder)
  {
      Witness witness = m_witnessesOfEscapes[canonicalHolder.index()];
@@ -152,7 +161,7 @@ index d940e11cee69..dcb1608cb04d 100644
      if (defersMembersOf(canonicalHolder)) {
          m_hasDeferredMembers = true;
          return;
-@@ -5767,9 +5798,11 @@ void BuilderOfProgramFacts::spreadBelow(BuiltinID canonicalHolder)
+@@ -6151,9 +6185,11 @@ void BuilderOfProgramFacts::spreadBelow(BuiltinID canonicalHolder)
      for (BuiltinID member : m_builtins.membersOf(canonicalHolder)) {
          if (!handsOutEvents && m_rows.areEvents.quickGet(m_builtins.canonicalID(member).index()))
              continue;
@@ -166,7 +175,7 @@ index d940e11cee69..dcb1608cb04d 100644
      }
  }
  
-@@ -6108,7 +6141,7 @@ void BuilderOfProgramFacts::listBuiltinUses()
+@@ -6554,7 +6590,7 @@ void BuilderOfProgramFacts::listMethodsThatUnknownObjectsMayBeAskedFor()
  
  Vector<BuiltinUseRecord> BuilderOfProgramFacts::usesWithWhatNobodyNamesAsEscaped() const
  {
@@ -175,7 +184,7 @@ index d940e11cee69..dcb1608cb04d 100644
      BitVector isNamed = m_isSpelledInTexts;
      for (uint32_t index = 0; index < m_builtins.builtinCount(); ++index) {
          bool isNamedInBody = m_isNamedByOperation.quickGet(index) || m_uses[index].containsAny({ BuiltinUse::Written, BuiltinUse::StoredByName });
-@@ -7381,7 +7414,7 @@ void BuilderOfProgramFacts::settle()
+@@ -7917,7 +7953,7 @@ void BuilderOfProgramFacts::settle()
      }
      useBuiltinsThatHostHandsExportsTo();
      for (const BuiltinUsedAtStart& used : m_source.builtinsUsedAtStart)
@@ -185,7 +194,7 @@ index d940e11cee69..dcb1608cb04d 100644
      if (m_source.admitsInspector) {
          add(m_program.unseenCode, UnseenCodeCause::OptionAdmitsCode, { }, noWitness);
 diff --git a/Source/JavaScriptCore/aot/ir/schema/compile-call.def b/Source/JavaScriptCore/aot/ir/schema/compile-call.def
-index 23be8223884c..b395b2d879b3 100644
+index 9641fb8d..1fa6fc30 100644
 --- a/Source/JavaScriptCore/aot/ir/schema/compile-call.def
 +++ b/Source/JavaScriptCore/aot/ir/schema/compile-call.def
 @@ -4,7 +4,7 @@ enum AccessKind { Unknown Read Store Define Has Delete Call Construct Truthiness

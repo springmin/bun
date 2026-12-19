@@ -1,12 +1,11 @@
 diff --git a/Source/JavaScriptCore/aot/image/AOTImageLoading.cpp b/Source/JavaScriptCore/aot/image/AOTImageLoading.cpp
-index bb1a23f9219b..c6654ad3ea7a 100644
+index 9da229f0..7e0b6d75 100644
 --- a/Source/JavaScriptCore/aot/image/AOTImageLoading.cpp
 +++ b/Source/JavaScriptCore/aot/image/AOTImageLoading.cpp
-@@ -440,6 +440,30 @@ static bool isLoadedAsItsHeaderSays(std::span<const uint8_t> bytes, const ImageH
-         && liesInOneSegmentOfExecutable(bytes.subspan(endOfExecutedPart, header.size - endOfExecutedPart), false);
- }
+@@ -535,6 +535,29 @@ static void enableBTIOnLoadedCode(std::span<const uint8_t> executableCode, const
+ static void enableBTIOnLoadedCode(std::span<const uint8_t>, const std::optional<Image::PositionInFile>&, size_t) { }
+ #endif
  
-+
 +#if OS(LINUX) && !defined(BUN_HARDENED)
 +// OHOS refuses file-backed executable mappings (EPERM) while allowing
 +// anonymous executable memory. The image is already in `code`.
@@ -33,7 +32,7 @@ index bb1a23f9219b..c6654ad3ea7a 100644
  static const void* mapCodeOfImage(std::span<const uint8_t> bytes, std::optional<ImageFile> file, const std::optional<Image::PositionInFile>& position, const ImageHeader& header, Wire::ImageVerdict& refusal)
  {
      UNUSED_PARAM(position);
-@@ -447,8 +471,17 @@ static const void* mapCodeOfImage(std::span<const uint8_t> bytes, std::optional<
+@@ -542,8 +565,17 @@ static const void* mapCodeOfImage(std::span<const uint8_t> bytes, std::optional<
      size_t size = header.size - header.codeOffset;
      size_t executableSize = header.executableSize;
      std::span<const uint8_t> code = bytes.subspan(header.codeOffset, size);
@@ -53,14 +52,14 @@ index bb1a23f9219b..c6654ad3ea7a 100644
  #if OS(LINUX) || OS(FREEBSD)
      std::optional<SegmentOfExecutable> segment = findSegmentOfExecutable(code.data());
      bool isLoadedExecutable = segment && segment->mayBeExecuted;
-@@ -486,6 +519,10 @@ static const void* mapCodeOfImage(std::span<const uint8_t> bytes, std::optional<
-     if (isLoadedExecutable)
-         return code.data();
+@@ -589,6 +621,10 @@ static const void* mapCodeOfImage(std::span<const uint8_t> bytes, std::optional<
+     }
  #endif
-+#if OS(LINUX) && !defined(BUN_HARDENED)
+ #if OS(LINUX)
++#if !defined(BUN_HARDENED)
 +    if (void* copy = copyCodeToAnonymousMemory(code, executableSize))
 +        return copy;
 +#endif
- #if OS(LINUX)
      return nullptr;
  #else
+     return protectLoadedSection(code.first(executableSize));

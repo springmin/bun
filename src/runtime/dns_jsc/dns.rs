@@ -304,7 +304,7 @@ mod lib_c {
                                 // musl/OHOS does not define EAI_NODATA; libuv/Node.js uses
                                 // -3007 for UV_EAI_NODATA which maps to "ENOTFOUND".
                                 *self = LibcBackend::Err(AddrInfoError {
-                                    error: bun_dns::Error::ENOTFOUND,
+                                    error: bun_dns_client::Error::ENOTFOUND,
                                     uv: -3007,
                                 });
                                 sys::syslog!(
@@ -2385,25 +2385,6 @@ impl Resolver {
             let fail = |query| (query, Err(Error::ENOTFOUND));
             let query = PendingQuery::join_or_create(self, QueryKind::HostNative, 0, name, lookup);
             return self.complete_later(query.map(fail).into_iter().collect());
-        }
-
-        // A host option containing URL delimiter characters ("/", "?", "#")
-        // is not a resolvable hostname — Node rejects it with ENOTFOUND
-        // without ever issuing a lookup. Rejecting up front also avoids
-        // depending on resolver timeout behavior under load, where a
-        // malformed host could otherwise surface as ETIMEOUT.
-        if strings::contains_any(name, b"/?#") {
-            let promise = JSPromiseStrong::init(global_this);
-            let promise_value = promise.value();
-            cares_jsc::reject_later(
-                promise,
-                c_ares::Error::ENOTFOUND,
-                b"getaddrinfo",
-                Some(name),
-                global_this,
-                context,
-            );
-            return Ok(promise_value);
         }
 
         let mut opts = options;

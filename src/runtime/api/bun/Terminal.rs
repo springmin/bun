@@ -295,6 +295,12 @@ impl Terminal {
         self.writer_ref.is_none()
     }
 
+    /// Hold a ref on `self` for the guard's lifetime (across re-entrant JS).
+    fn ref_guard(&self) -> bun_ptr::RefPtr<Self> {
+        // SAFETY: the writer's owner is the allocation that holds `self`.
+        unsafe { bun_ptr::RefPtr::init_ref(self.writer.owner().ptr().cast()) }
+    }
+
     /// Opens the PTY and starts reading. The caller gives the returned ref to the JS wrapper, then calls [`attach`](Self::attach).
     fn open(
         global_object: &JSGlobalObject,
@@ -435,7 +441,7 @@ impl Terminal {
         // synchronously; that path is one-shot, so without this replay the
         // user's `exit` callback would never fire at all.
         if let Some(code) = self.deferred_exit.take() {
-            self.this_value.with_mut(|v| v.downgrade());
+            self.this_value.downgrade();
             self.call_exit_callback(code, None);
         }
 
@@ -1406,7 +1412,7 @@ impl Terminal {
         self.finish_io_after_eof();
         // Skip JS interactions if already finalized (happens when close() is called during finalize)
         if !self.flags.get().contains(Flags::FINALIZED) {
-            if self.this_value.get().is_empty() {
+            if self.this_value.is_empty() {
                 // Fired from inside `init_terminal`, before the JS wrapper
                 // exists. Dispatching now would drop the notification (there
                 // is nothing to call), and `READER_DONE` is already set above
