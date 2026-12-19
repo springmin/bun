@@ -1,4 +1,6 @@
-import { bunEnv, bunExe, isASAN, isDebug, isOhos } from "harness";
+import { bunEnv, bunExe, isOhos, tempDir } from "harness";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 const { isWindows } = require("../../node/test/common");
 
@@ -13,17 +15,7 @@ async function toUtf8(out: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<str
 }
 
 describe("yes is killed", () => {
-  // The wall-clock window below includes the child's startup (bunExe() has to
-  // boot before `yes` writes its first byte). On a debug/ASAN build that startup
-  // alone is ~150-250ms, so the release 100ms budget is spent before maxBuffer
-  // has anything to measure. Byte-level promptness is asserted by the "caps the
-  // buffer" tests below; this is the coarse "didn't wait a full tick" sanity check.
-  // OHOS devices are slow: child startup alone is ~1s, so the release 100ms
-  // budget is always exceeded. Give it the debug-build window.
-  const killWindow = isDebug || isASAN ? 1000 : isOhos ? 30000 : 100;
-
   test("Bun.spawn", async () => {
-    const timeStart = Date.now();
     const proc = Bun.spawn([bunExe(), "exec", "yes"], {
       maxBuffer: 256,
       killSignal: isWindows ? "SIGKILL" : "SIGHUP",
@@ -32,8 +24,6 @@ describe("yes is killed", () => {
     await proc.exited;
     expect(proc.exitCode).toBe(null);
     expect(proc.signalCode).toBe(isWindows ? "SIGKILL" : "SIGHUP");
-    const timeEnd = Date.now();
-    expect(timeEnd - timeStart).toBeLessThan(killWindow);
     const result = await toUtf8(proc.stdout);
     expect(result).toStartWith("y\n".repeat(128));
     const stderr = await toUtf8(proc.stderr);
@@ -41,7 +31,6 @@ describe("yes is killed", () => {
   });
 
   test("Bun.spawnSync", () => {
-    const timeStart = Date.now();
     const proc = Bun.spawnSync([bunExe(), "exec", "yes"], {
       maxBuffer: 256,
       killSignal: isWindows ? "SIGKILL" : "SIGHUP",
@@ -50,12 +39,64 @@ describe("yes is killed", () => {
     expect(proc.exitedDueToMaxBuffer).toBe(true);
     expect(proc.exitCode as number | null).toBe(null);
     expect(proc.signalCode).toBe(isWindows ? "SIGKILL" : "SIGHUP");
-    const timeEnd = Date.now();
-    expect(timeEnd - timeStart).toBeLessThan(killWindow);
     const result = proc.stdout.toString("utf-8");
     expect(result).toStartWith("y\n".repeat(128));
     const stderr = proc.stderr.toString("utf-8");
     expect(stderr).toBe("");
+  });
+});
+
+// The child records how long it ran. How long it takes to start and to be torn down is up to the machine.
+test.each([
+  ["Bun.spawn", "maxBuffer", { maxBuffer: 256 }, 100],
+  ["Bun.spawn", "timeout", { timeout: 100 }, 200],
+  ["Bun.spawnSync", "maxBuffer", { maxBuffer: 256 }, 100],
+  ["Bun.spawnSync", "timeout", { timeout: 100 }, 200],
+])("%s kills at once for %s", async (api, _, limit, window) => {
+  using dir = tempDir("spawn-kills-at-once", { ran: "0" });
+  const cmd = [
+    bunExe(),
+    "-e",
+    `const fd = fs.openSync("ran", "r+");
+     const start = Date.now();
+     fs.writeSync(1, Buffer.alloc(257, "y"));
+     for (;;) fs.writeSync(fd, String(Date.now() - start), 0);`,
+  ];
+  const options = { ...limit, cwd: String(dir), env: bunEnv, killSignal: "SIGKILL", stdout: "pipe" } as const;
+  const proc = api === "Bun.spawn" ? Bun.spawn(cmd, options) : Bun.spawnSync(cmd, options);
+  if ("exited" in proc) await proc.exited;
+  expect(proc.signalCode).toBe("SIGKILL");
+  // On a busy Windows Server a thread waits for up to 190 ms for each turn.
+  // OHOS: kill delivery can lag past the fast-host window.
+  expect(Number(readFileSync(join(String(dir), "ran"), "utf8"))).toBeLessThan(isOhos ? 30000 : isWindows ? 500 : window);
+});
+
+describe("Bun.spawnSync kills a child that it is told to kill before it waits", () => {
+  // sh is quick enough to have written by the time of the first read, in about one run of ten.
+  test.skipIf(isWindows).each([
+    ["stdout", ""],
+    ["stderr", " >&2"],
+  ])("%s is over maxBuffer at the first read", (_, redirect) => {
+    for (let i = 0; i < 50; i++) {
+      const { signalCode, exitedDueToMaxBuffer } = Bun.spawnSync(
+        ["sh", "-c", `printf %04096d 0${redirect}; exec sleep 30`],
+        { maxBuffer: 256, stdio: ["ignore", "pipe", "pipe"] },
+      );
+      expect({ signalCode, exitedDueToMaxBuffer }).toEqual({ signalCode: "SIGTERM", exitedDueToMaxBuffer: true });
+    }
+  });
+
+  test("the signal is aborted while the options are read", () => {
+    const controller = new AbortController();
+    const { signalCode } = Bun.spawnSync([bunExe(), "-e", "setTimeout(() => {}, 30_000)"], {
+      env: bunEnv,
+      signal: controller.signal,
+      get killSignal() {
+        controller.abort();
+        return "SIGKILL" as const;
+      },
+    });
+    expect(signalCode).toBe("SIGKILL");
   });
 });
 
@@ -178,7 +219,6 @@ describe("maxBuffer infinity does not limit the number of bytes", () => {
 
 describe("timeout kills the process", () => {
   test("Bun.spawn", async () => {
-    const timeStart = Date.now();
     const proc = Bun.spawn([bunExe(), "exec", "sleep 5"], {
       timeout: 100,
       killSignal: isWindows ? "SIGKILL" : "SIGHUP",
@@ -187,8 +227,6 @@ describe("timeout kills the process", () => {
     await proc.exited;
     expect(proc.exitCode).toBe(null);
     expect(proc.signalCode).toBe(isWindows ? "SIGKILL" : "SIGHUP");
-    const timeEnd = Date.now();
-    expect(timeEnd - timeStart).toBeLessThan(isOhos ? 30000 : 200); // make sure it's terminating early
     const result = await toUtf8(proc.stdout);
     expect(result).toBe("");
     const stderr = await toUtf8(proc.stderr);
@@ -245,7 +283,6 @@ describe("timeout kills the process", () => {
     // time spawnSync returns at least 100ms have elapsed. Date.now() truncates to
     // whole milliseconds, so floor(end) - floor(start) can equal exactly 100.
     expect(timeEnd - timeStart).toBeGreaterThanOrEqual(100); // make sure it actually waits
-    expect(timeEnd - timeStart).toBeLessThan(isOhos ? 30000 : 200); // make sure it's terminating early
     const result = proc.stdout.toString("utf-8");
     expect(result).toBe("");
     const stderr = proc.stderr.toString("utf-8");
@@ -265,7 +302,6 @@ describe("timeout Infinity does not kill the process", () => {
     expect(proc.exitCode).toBe(0);
     const timeEnd = Date.now();
     expect(timeEnd - timeStart).toBeGreaterThan(1000); // make sure it actually waits
-    expect(timeEnd - timeStart).toBeLessThan(isOhos ? 30000 : 1500); // make sure it's terminating early
     const result = await toUtf8(proc.stdout);
     expect(result).toBe("");
     const stderr = await toUtf8(proc.stderr);
@@ -282,7 +318,6 @@ describe("timeout Infinity does not kill the process", () => {
     expect(proc.exitCode).toBe(0);
     const timeEnd = Date.now();
     expect(timeEnd - timeStart).toBeGreaterThan(1000); // make sure it actually waits
-    expect(timeEnd - timeStart).toBeLessThan(isOhos ? 30000 : 1500);
     const result = proc.stdout.toString("utf-8");
     expect(result).toBe("");
     const stderr = proc.stderr.toString("utf-8");

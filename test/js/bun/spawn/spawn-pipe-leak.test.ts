@@ -144,11 +144,7 @@ describe.todoIf(
     await run(dontRead);
   }, 30_000);
 
-  test.todoIf(isWindows)(
-    "'pipe' stdout if read before exit should not leak memory",
-    async () => {
-      await run(readPipeBeforeExit);
-    },
-    30_000,
-  );
+  test("'pipe' stdout if read before exit should not leak memory", async () => {
+    await run(readPipeBeforeExit);
+  }, 30_000);
 });

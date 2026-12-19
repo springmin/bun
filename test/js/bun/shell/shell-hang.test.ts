@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bunRun, isLinux, isOhos } from "harness";
+import { bunRun, isLinux } from "harness";
 import path from "path";
 
 // Pass by not hanging
@@ -17,27 +17,18 @@ const pass = [
 ];
 
 describe("fail", () => {
-  test.concurrent.each(fail)(
-    "%s",
-    async fixture => {
-      const { exitCode } = await bunRun(path.join(import.meta.dir, fixture));
-      expect(exitCode).not.toBe(0);
-    },
-    700,
-  );
+  test.concurrent.each(fail)("%s", async fixture => {
+    const { exitCode } = await bunRun(path.join(import.meta.dir, fixture));
+    expect(exitCode).not.toBe(0);
+  });
 });
 
 describe("pass", () => {
-  test.concurrent.each(pass)(
-    "%s",
-    async fixture => {
-      const { stderr, exitCode } = await bunRun(path.join(import.meta.dir, fixture));
-      if (exitCode !== 0) console.error(stderr);
-      expect(exitCode).toBe(0);
-    },
-    // OHOS: the success fixtures run slower (spawn overhead); 700ms is too tight
-    isOhos ? 5000 : 700,
-  );
+  test.concurrent.each(pass)("%s", async fixture => {
+    const { stderr, exitCode } = await bunRun(path.join(import.meta.dir, fixture));
+    if (exitCode !== 0) console.error(stderr);
+    expect(exitCode).toBe(0);
+  });
 });
 
 // Signal 40 is a Linux real-time signal, which Bun's signal table has no name

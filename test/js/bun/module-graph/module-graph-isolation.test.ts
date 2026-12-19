@@ -3,7 +3,7 @@
 // happened to be running when it was opened.
 import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { bunEnv, bunExe, isOhos, isWindows, tempDir, tls as tlsCertificate } from "harness";
+import { bunEnv, bunExe, isCI, isWindows, reservePids, tempDir, tls as tlsCertificate } from "harness";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { EventEmitter, once } from "node:events";
 import http from "node:http";
@@ -13,7 +13,6 @@ import { PerformanceObserver } from "node:perf_hooks";
 import { join } from "path";
 import { WebSocketServer } from "ws";
 import {
-
   listeningServer,
   pgAuthenticationOk,
   pgCommandComplete,
@@ -24,7 +23,6 @@ import {
 // OHOS: disposing a graph can take longer than 3s under load; the timer is only
 // a watchdog that reports "the process is still running" when it fires.
 const stillRunningMs = isOhos ? 15_000 : 3_000;
-
 
 const ModuleGraph = Bun.ModuleGraph;
 type Graph = InstanceType<typeof ModuleGraph>;
@@ -72,10 +70,15 @@ const dir = String(
       graph.dispose();
       // What the graph had already queued runs once; nothing that starts settles, so the loop takes
       // no step after that.
-      await hostTurnsPass(50);
       const before = state.ticks;
       await hostTurnsPass(50);
-      const quiet = state.ticks === before;
+      const soonAfter = state.ticks;
+      await hostTurnsPass(50);
+      // The next step of a loop that went on would take about as long as that one.
+      if (state.ticks === before + 1) await hostTurnsPass(2 * hostTurns);
+      // An import() that had not finished may still reject, once its file has been read.
+      const mayBeLate = name.startsWith("import()");
+      const quiet = state.ticks <= before + 1 && (mayBeLate || state.ticks === soonAfter);
       writeSync(1, quiet ? "stops\\n" : "keeps running\\n");
       process.exit(0);
     `,
@@ -181,7 +184,7 @@ const dir = String(
       console.log(JSON.stringify({ requests, kept: objects() - before }));
       server.close();
     `,
-    "pipes-of-a-disposed-graph.mjs": `
+    "descriptors.mjs": `
       import fs from "node:fs";
       // OHOS: the platform's signal handler connects to its logging service
       // (/dev/unix/socket/hilogInput) the first time JSC delivers its VM-suspend
@@ -209,13 +212,18 @@ const dir = String(
           return Buffer.from(buf.buffer, 2, Math.min(len[0], buf.length) - 2).toString().startsWith("/dev/unix/socket/");
         };
       })();
+      // Not what another thread has open for a moment: libc asks /sys or /proc/stat how many processors there are.
+      const lasts = fd => { try { return !/^\\/(sys|proc)\\//.test(fs.readlinkSync("/proc/self/fd/" + fd)); } catch { return false; } };
       const countDescriptors = () => {
-        if (isPlatformSocketFd === null) return fs.readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").length;
+        if (isPlatformSocketFd === null) return fs.readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").filter(lasts).length;
         let count = 0;
-        for (const fd of fs.readdirSync("/proc/self/fd")) if (!isPlatformSocketFd(Number(fd))) count++;
+        for (const fd of fs.readdirSync("/proc/self/fd")) if (lasts(fd) && !isPlatformSocketFd(Number(fd))) count++;
         return count;
       };
-      const descriptors = () => countDescriptors();
+      export const descriptors = () => (process.platform === "win32" ? 0 : countDescriptors());
+    `,
+    "pipes-of-a-disposed-graph.mjs": `
+      import { descriptors } from "./descriptors.mjs";
       const graph = new Bun.ModuleGraph();
       const app = await graph.import(import.meta.dir + "/left-behind-tenant.mjs");
       const before = descriptors();
@@ -223,8 +231,9 @@ const dir = String(
       const open = descriptors() - before;
       graph.dispose();
       // Killed, then reaped from the event loop: their pipes are closed by then at the latest.
-      while (descriptors() > before) await new Promise(resolve => setImmediate(resolve));
-      console.log(JSON.stringify({ opened: open >= 16, leftOpen: descriptors() - before }));
+      let left;
+      while ((left = descriptors()) > before) await new Promise(resolve => setImmediate(resolve));
+      console.log(JSON.stringify({ opened: open >= 16, leftOpen: left - before }));
     `,
     // (The host must not have loaded node:http before the graph does.)
     "first-to-load-node-http-tenant.mjs": `
@@ -901,6 +910,28 @@ const dir = String(
       console.log(JSON.stringify(out));
       process.exit(0);
     `,
+    "writes-endless-stream.mjs": `
+      const stream = new ReadableStream({ start: controller => controller.enqueue(new Uint8Array(1)) });
+      export const write = path => void Bun.write(path, new Response(stream)).catch(() => {});
+    `,
+    "disposed-while-streaming.mjs": `
+      import { fileSinkInternals } from "bun:internal-for-testing";
+      import fs from "node:fs";
+      const path = import.meta.dir + "/streamed-" + process.pid;
+      const graph = new Bun.ModuleGraph();
+      const app = await graph.import(import.meta.dir + "/writes-endless-stream.mjs");
+      const baseline = fileSinkInternals.liveCount();
+      const countLeakedSinks = () => fileSinkInternals.liveCount() - baseline;
+      graph.run(() => app.write(path));
+      const { ino, dev } = fs.statSync(path);
+      const isTargetFd = fd => { try { const stats = fs.fstatSync(fd); return stats.ino === ino && stats.dev === dev; } catch { return false; } };
+      const fd = Array.from({ length: 256 }, (_, fd) => fd).find(isTargetFd);
+      graph.dispose();
+      // The loop allocates almost nothing, because a GC would close the fd too.
+      for (const deadline = Date.now() + 2000; (isTargetFd(fd) || countLeakedSinks()) && Date.now() < deadline; ) await Bun.sleep(5);
+      console.log(JSON.stringify({ isOpenBeforeDispose: fd !== undefined, isOpenAfterDispose: isTargetFd(fd), fileSinks: countLeakedSinks() }));
+      process.exit(0);
+    `,
     "wraps-commonjs-its-own-way.cjs": `
       const Module = require("node:module");
       // A wrapper that is not at the top level: the module function closes over another function's variable.
@@ -942,39 +973,7 @@ const dir = String(
     `,
     "closes-its-files-before-it-is-disposed.mjs": `
       import fs from "node:fs";
-      // OHOS: the platform's signal handler connects to its logging service
-      // (/dev/unix/socket/hilogInput) the first time JSC delivers its VM-suspend
-      // signal (SIGPWR), which happens when a busy worker is terminated; the client
-      // socket stays open afterwards. It is the platform's, not the graph's, so
-      // sockets whose peer is one of the platform's own services are not counted.
-      const isPlatformSocketFd = (() => {
-        if (process.platform !== "linux") return null;
-        try {
-          if (!fs.existsSync("/dev/unix/socket/hilogInput")) return null;
-        } catch {
-          return null;
-        }
-        const { dlopen, FFIType, ptr } = require("bun:ffi");
-        const getpeername = dlopen("libc.so", {
-          getpeername: { args: [FFIType.int, FFIType.ptr, FFIType.ptr], returns: FFIType.int },
-        }).symbols.getpeername;
-        const buf = new Uint8Array(128);
-        const len = new Int32Array(1);
-        getpeername(-1, ptr(buf), ptr(len)); // (resolve the symbol before any measurement)
-        return fd => {
-          len[0] = buf.length;
-          if (getpeername(fd, ptr(buf), ptr(len)) !== 0 || len[0] < 3) return false;
-          if (buf[0] !== 1 || buf[1] !== 0) return false; // AF_UNIX
-          return Buffer.from(buf.buffer, 2, Math.min(len[0], buf.length) - 2).toString().startsWith("/dev/unix/socket/");
-        };
-      })();
-      const countDescriptors = () => {
-        if (isPlatformSocketFd === null) return fs.readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").length;
-        let count = 0;
-        for (const fd of fs.readdirSync("/proc/self/fd")) if (!isPlatformSocketFd(Number(fd))) count++;
-        return count;
-      };
-      const descriptors = () => countDescriptors();
+      import { descriptors } from "./descriptors.mjs";
       const dir = fs.mkdtempSync(import.meta.dir + "/managed-files-");
       const graph = new Bun.ModuleGraph();
       const app = await graph.import(import.meta.dir + "/manages-its-files.mjs");
@@ -1060,9 +1059,11 @@ const dir = String(
       import net from "node:net";
       // A server that keeps its connections alive, and counts them.
       const open = new Set();
+      let arrived = 0;
       let onClose = () => {};
       const server = net.createServer(socket => {
         open.add(socket);
+        arrived++;
         socket.on("close", () => { open.delete(socket); onClose(); }).on("error", () => {});
         socket.on("data", () => socket.write("HTTP/1.1 200 OK\\r\\nContent-Length: 2\\r\\n\\r\\nok"));
       });
@@ -1079,7 +1080,10 @@ const dir = String(
       graph.dispose();
       // The HTTP thread closes it, whenever the system next runs that thread: no number of this thread's turns bounds that.
       while (open.size > theHosts) await new Promise(resolve => (onClose = resolve));
-      console.log(JSON.stringify({ openBeforeDispose, openAfter: open.size - theHosts, theHostsStillThere: theHosts }));
+      const openAfter = open.size - theHosts;
+      // The host's next request goes out on the connection its session kept. (It also keeps the session: a collected one closes its connections.)
+      await (await hostsSession.fetch(url)).text();
+      console.log(JSON.stringify({ openBeforeDispose, openAfter, arrived }));
       process.exit(0);
     `,
     "dials-the-host.mjs": `
@@ -1269,39 +1273,7 @@ const dir = String(
     `,
     "open-files-of-a-disposed-graph.mjs": `
       import fs from "node:fs";
-      // OHOS: the platform's signal handler connects to its logging service
-      // (/dev/unix/socket/hilogInput) the first time JSC delivers its VM-suspend
-      // signal (SIGPWR), which happens when a busy worker is terminated; the client
-      // socket stays open afterwards. It is the platform's, not the graph's, so
-      // sockets whose peer is one of the platform's own services are not counted.
-      const isPlatformSocketFd = (() => {
-        if (process.platform !== "linux") return null;
-        try {
-          if (!fs.existsSync("/dev/unix/socket/hilogInput")) return null;
-        } catch {
-          return null;
-        }
-        const { dlopen, FFIType, ptr } = require("bun:ffi");
-        const getpeername = dlopen("libc.so", {
-          getpeername: { args: [FFIType.int, FFIType.ptr, FFIType.ptr], returns: FFIType.int },
-        }).symbols.getpeername;
-        const buf = new Uint8Array(128);
-        const len = new Int32Array(1);
-        getpeername(-1, ptr(buf), ptr(len)); // (resolve the symbol before any measurement)
-        return fd => {
-          len[0] = buf.length;
-          if (getpeername(fd, ptr(buf), ptr(len)) !== 0 || len[0] < 3) return false;
-          if (buf[0] !== 1 || buf[1] !== 0) return false; // AF_UNIX
-          return Buffer.from(buf.buffer, 2, Math.min(len[0], buf.length) - 2).toString().startsWith("/dev/unix/socket/");
-        };
-      })();
-      const countDescriptors = () => {
-        if (isPlatformSocketFd === null) return fs.readdirSync(process.platform === "linux" ? "/proc/self/fd" : "/dev/fd").length;
-        let count = 0;
-        for (const fd of fs.readdirSync("/proc/self/fd")) if (!isPlatformSocketFd(Number(fd))) count++;
-        return count;
-      };
-      const descriptors = () => (process.platform === "win32" ? 0 : countDescriptors());
+      import { descriptors } from "./descriptors.mjs";
       const dir = fs.mkdtempSync(import.meta.dir + "/open-files-");
       const graph = new Bun.ModuleGraph();
       const app = await graph.import(import.meta.dir + "/left-behind-tenant.mjs");
@@ -1347,10 +1319,9 @@ const dir = String(
       graph.run(() => app.digests(20));
       const started = count() - baseline;
       graph.dispose();
-      // The same work asked for afterwards has finished: the graph's had too.
-      await crypto.subtle.digest("SHA-256", new Uint8Array(8 << 20));
+      // Each is released when the thread that works on it is done: no number of this thread's turns bounds that.
       let kept = started;
-      for (let turn = 0; turn < 200 && kept !== 0; turn++) {
+      for (const end = Date.now() + ${isCI ? 20_000 : 3000}; kept !== 0 && Date.now() < end; ) {
         await new Promise(resolve => setImmediate(resolve));
         Bun.gc(true);
         kept = count() - baseline;
@@ -1417,7 +1388,7 @@ const dir = String(
           state.close = () => server.stop(true);
         },
         netServer(state) {
-          const server = net.createServer(socket => { socket.on("error", () => {}); socket.write(state.tag); });
+          const server = net.createServer(socket => { socket.on("error", () => {}).resume(); socket.write(state.tag); });
           return new Promise(resolve => server.listen(0, "127.0.0.1", () => {
             state.port = server.address().port;
             state.close = () => server.close();
@@ -1684,7 +1655,7 @@ const dir = String(
         },
       };
 
-      // A c-ares query to a server of the host's that answers when the host says so.
+      // A DNS query to a server of the host's that answers when the host says so.
       export function resolveThrough(state, dnsPort) {
         const resolver = new dns.Resolver();
         resolver.setServers(["127.0.0.1:" + dnsPort]);
@@ -1918,8 +1889,7 @@ const dir = String(
         // Over 128 KB a chunk is coded on a thread pool, one step scheduling the next.
         "CompressionStream (off-thread)": () => new Response(new Blob([Buffer.alloc(1 << 20, "abcdefgh")]).stream().pipeThrough(new CompressionStream("gzip")).pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(),
         "Bun.write(file, Blob)": () => Bun.write(dataFile + ".big", new Blob([Buffer.alloc(1 << 20, "x")])),
-        // (On Windows a file sink's writes complete from the event loop.)
-        "Bun.file().writer(): write, end": async () => { const writer = Bun.file(dataFile + ".sink-" + Math.random().toString(36).slice(2)).writer(); // (end() while the write is in flight: a promise on Windows, a number on POSIX.)
+        "Bun.file().writer(): write, end": async () => { const writer = Bun.file(dataFile + ".sink-" + Math.random().toString(36).slice(2)).writer();
           writer.write(Buffer.alloc(1 << 20, "x"));
           await writer.end(); },
         "Bun.spawn stdin: write, end": async () => { const child = Bun.spawn({ cmd: [process.execPath, "-e", "process.stdin.resume()"], stdin: "pipe", stdout: "ignore", stderr: "ignore" }); child.stdin.write(Buffer.alloc(1 << 16, "x")); await child.stdin.end(); },
@@ -2079,9 +2049,9 @@ async function accepts(port: number): Promise<boolean> {
     return false;
   }
 }
-/** Resolves with the first truthy `condition()`; throws after about 3s without one. */
+/** Resolves with the first truthy `condition()`; throws ahead of the time limit of the test without one. */
 async function until<T>(condition: () => T | Promise<T>): Promise<T> {
-  const deadline = Date.now() + (isOhos ? 15_000 : 3000);
+  const deadline = Date.now() + (isOhos ? 15_000 : isCI ? 30_000 : 3000);
   do {
     const value = await condition();
     if (value) return value;
@@ -2097,6 +2067,8 @@ async function greets(port: number, tag: string): Promise<boolean> {
       hostname: "127.0.0.1",
       port,
       socket: {
+        // An HTTP server has TCP_DEFER_ACCEPT: Linux tells a client that has sent nothing neither hello nor goodbye.
+        open: socket => void socket.write("?\r\n\r\n"),
         data(socket, data) {
           resolve(data.toString() === tag);
           socket.end();
@@ -2455,6 +2427,8 @@ async function newGraph(options: ConstructorParameters<typeof ModuleGraph>[0] = 
 async function openIn(run: (fn: () => unknown) => unknown, app: any, kind: string, state: State) {
   await run(() => app.open[kind](state, ...(kinds[kind].args?.(state) ?? [])));
   await until(() => kinds[kind].alive(state));
+  if (kind === "spawn") reservePids(state.pid!);
+  if (kind === "shell") reservePids(Number(readFileSync(state.file, "utf8")));
 }
 const runInHost = (fn: () => unknown) => fn();
 
@@ -3833,7 +3807,7 @@ describe.concurrent("ModuleGraph isolation: a disposed graph leaves nothing behi
   );
   test("the connections a Bun.FetchSession it made keeps alive are closed with it", async () => {
     expect(await runsFixture("fetch-session-of-a-disposed-graph.mjs")).toEqual({
-      stdout: `{"openBeforeDispose":1,"openAfter":0,"theHostsStillThere":1}`,
+      stdout: `{"openBeforeDispose":1,"openAfter":0,"arrived":2}`,
       exitCode: 0,
     });
   });
@@ -3937,6 +3911,12 @@ describe.concurrent("ModuleGraph isolation: a disposed graph leaves nothing behi
   test.skipIf(isWindows)("file sinks, a child and a TLS handshake it left half done are dropped with it", async () => {
     expect(await runsFixture("disposed-with-things-half-done.mjs")).toEqual({
       stdout: `{"fileSinks":0,"childHeard":[],"tls":{"writes":[],"heard":[]}}`,
+      exitCode: 0,
+    });
+  });
+  test("closes the destination file of a streaming Bun.write()", async () => {
+    expect(await runsFixture("disposed-while-streaming.mjs")).toEqual({
+      stdout: `{"isOpenBeforeDispose":true,"isOpenAfterDispose":false,"fileSinks":0}`,
       exitCode: 0,
     });
   });
@@ -4137,6 +4117,7 @@ test("ModuleGraph isolation: every property of Bun is classified", () => {
         "deepEquals",
         "deepMatch",
         "deflateSync",
+        "diff",
         "enableANSIColors",
         "escapeHTML",
         "fileURLToPath",
@@ -4241,7 +4222,7 @@ test("ModuleGraph isolation: every node: builtin module is classified", () => {
     "fs/promises": job("fs.promises."),
     undici: owned("fetchInFlight"),
     ws: owned("webSocket"),
-    // dns.lookup is a job; a Resolver's queries have a test of their own (c-ares).
+    // dns.lookup is a job; a Resolver's queries have a test of their own.
     dns: job("dns.lookup"),
     "dns/promises": job("dns.lookup"),
     crypto: job("crypto."),
@@ -4250,6 +4231,7 @@ test("ModuleGraph isolation: every node: builtin module is classified", () => {
     bun: "pure",
     // Process-wide on purpose.
     cluster: "host", // forks the whole process
+    diagnostics_channel: "host",
     inspector: "host",
     "inspector/promises": "host",
     process: "host",
@@ -4273,7 +4255,6 @@ test("ModuleGraph isolation: every node: builtin module is classified", () => {
         "buffer",
         "console",
         "constants",
-        "diagnostics_channel",
         "domain",
         "events",
         "module",
@@ -4336,11 +4317,13 @@ test("ModuleGraph isolation: a Bun.$ script of a disposed graph stops: the runni
     b.graph.run(() => b.app.open.shellScript(ofB, bunExe()));
     // Both are on their second command (spawned from a process-exit callback, not from the graph's code).
     await until(() => running(ofA.file) && running(ofB.file));
+    reservePids(pidOf(ofA.file), pidOf(ofB.file));
     a.graph.dispose();
     await until(() => !running(ofA.file));
     // B's goes on when its long-running command ends; A's does not.
     process.kill(pidOf(ofB.file));
     await until(() => running(ofB.file + ".second"));
+    reservePids(pidOf(ofB.file + ".second"));
     expect({ a: existsSync(ofA.file + ".after"), b: existsSync(ofB.file + ".after") }).toEqual({ a: false, b: true });
     expect({ a: pidOf(ofA.file + ".second"), settled: ofA.settled }).toEqual({ a: 0, settled: undefined });
     b.graph.dispose();
@@ -4360,7 +4343,7 @@ test("ModuleGraph isolation: a Bun.$ script of a disposed graph stops: the runni
 
 // What a disposed graph started in the background never reports back: the promise its code is
 // waiting on stays pending, so none of its code runs again.
-test("ModuleGraph isolation: a DNS query (c-ares) of a disposed graph is never answered to it", async () => {
+test("ModuleGraph isolation: a DNS query of a disposed graph is never answered to it", async () => {
   // A DNS server of the host's that holds every query until told to answer (with NXDOMAIN).
   const held: { query: Buffer; port: number; address: string }[] = [];
   const server = await Bun.udpSocket({
@@ -4442,8 +4425,9 @@ const mayStillSettle = [
   "CompressionStream",
   // Computed inside the call; the callback is a process.nextTick.
   "crypto.randomInt",
-  // A file sink's writes complete inside write() on POSIX, from the event loop on Windows.
-  ...(isWindows ? [] : ["Bun.file().writer(): write, end", "Bun.spawn stdin: write, end"]),
+  "Bun.file().writer(): write, end",
+  // Writes to a pipe complete inside write() on POSIX, from the event loop on Windows.
+  ...(isWindows ? [] : ["Bun.spawn stdin: write, end"]),
 ];
 
 describe.concurrent(
@@ -4493,8 +4477,8 @@ test("ModuleGraph isolation: work that continues from one thread-pool step to th
   using made = await newGraph();
   const [ofGraph, ofHost] = [newState("decompress-graph"), newState("decompress-host")];
   const inGraph: Promise<ArrayBuffer> = made.graph.run(() => made.app.decompressALot(ofGraph, gzipped));
-  // Some steps in, not all.
-  await until(() => ofGraph.ticks > 2);
+  // Some steps in, not all: a turn of the loop takes a quarter of them at most, a timer may come after the last.
+  while (ofGraph.ticks <= 2) await new Promise(resolve => setImmediate(resolve));
   made.graph.dispose();
   const stoppedAt = ofGraph.ticks;
   // The host's, started afterwards, runs to the end.

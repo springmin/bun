@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { bunEnv, bunExe, isOhos, tempDir } from "harness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { npmAtOneMoment } from "../../_util/npm-at-one-moment";
 
 test("react-tailwind template passes tsc --noEmit", async () => {
   // Read template files from source
@@ -34,7 +35,7 @@ test("react-tailwind template passes tsc --noEmit", async () => {
       "bun-plugin-tailwind",
     ],
     cwd: String(dir),
-    env: bunEnv,
+    env: { ...bunEnv, ...npmAtOneMoment() },
     stdout: "pipe",
     stderr: "pipe",
   });

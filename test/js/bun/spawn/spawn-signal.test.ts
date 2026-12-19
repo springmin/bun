@@ -17,6 +17,7 @@ test("spawn AbortSignal works after spawning", async () => {
   controller.abort();
   expect(await subprocess.exited).not.toBe(0);
   const end = performance.now();
+  expect(subprocess.signalCode).toBe("SIGTERM");
   // OHOS: abort propagation to the child takes ~1.5s.
   expect(end - start).toBeLessThan(Bun.env.BUN_OHOS === "1" ? 5000 : 100);
 });
@@ -134,8 +135,19 @@ test("spawnSync AbortSignal works as timeout", async () => {
 
   expect(subprocess.success).toBeFalse();
   const end = performance.now();
+  expect(subprocess.signalCode).toBe("SIGTERM");
   // OHOS: timeout propagation to the child takes ~1.5s.
   expect(end - start).toBeLessThan(Bun.env.BUN_OHOS === "1" ? 5000 : 100);
+});
+
+test("spawnSync kills the child immediately when AbortSignal.timeout() has already elapsed", () => {
+  const signal = AbortSignal.timeout(1);
+  // The timer is due but cannot fire until the next event loop iteration.
+  Bun.sleepSync(20);
+  const start = performance.now();
+  const { signalCode } = Bun.spawnSync({ cmd: [bunExe(), "--eval", "await Bun.sleep(100000)"], env: bunEnv, signal });
+  expect(signalCode).toBe("SIGTERM");
+  expect(performance.now() - start).toBeLessThan(500);
 });
 
 test("spawn AbortSignal that nothing else references still kills the child after GC", async () => {

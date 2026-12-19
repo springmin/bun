@@ -16,11 +16,7 @@ libc.workspace = true
 bun_core.workspace = true
 bun_sys.workspace = true
 enumset.workspace = true
-strum.workspace = true
 ohos_sign = { path = "../ohos_sign" }
 
 [target.'cfg(unix)'.dependencies]
 bun_analytics.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-bun_libuv_sys.workspace = true

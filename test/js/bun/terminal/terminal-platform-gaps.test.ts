@@ -111,13 +111,14 @@ describe("Bun.Terminal platform behaviour", () => {
     await using terminal = new Bun.Terminal({
       data(_t, chunk) {
         output += Buffer.from(chunk).toString("latin1");
-        got.resolve();
+        // The echo can come in pieces.
+        if (isWindows || output.endsWith("\n")) got.resolve();
       },
     });
     // POSIX: enable ECHO so the line discipline reflects writes back.
     if (!isWindows) terminal.localFlags = terminal.localFlags | 0x8;
     terminal.write("ping\n");
-    await Promise.race([got.promise, Bun.sleep(200)]);
+    await (isWindows ? Promise.race([got.promise, Bun.sleep(200)]) : got.promise);
 
     if (isWindows) {
       // ConPTY emits its VT init sequence on creation; "ping" is buffered as
@@ -291,7 +292,7 @@ describe("Bun.Terminal platform behaviour", () => {
   // resize
   // ──────────────────────────────────────────────────────────────────────────
 
-  // libuv's SIGWINCH detection on Windows requires a conhost window; ConPTY has none.
+  // ConPTY has no window to watch and reports a resize only to a process that reads console input.
   test.todoIf(isWindows || isOHOS)("SAME: resize while child is running fires SIGWINCH in child", async () => {
     const { output } = await runInTerminal(
       `process.on('SIGWINCH', () => setImmediate(() => {

@@ -3,8 +3,8 @@ pub mod shared;
 
 pub use self::shared::{
     EngineModuleId, ExecutableIdentity, RejectedOptionWord, StoredStrings, StoredStringsForm,
-    TargetImageForm, describe_difference_of_runtime, image_alignment, read_stored_strings,
-    relocate_image,
+    TargetImageForm, describe_difference_of_runtime, has_compiler, image_alignment,
+    read_stored_strings, relocate_image,
 };
 use crate::Opaque;
 use crate::linked;
@@ -12,11 +12,6 @@ pub use crate::linked::{
     bun_aot_check_option_word as check_option_word, bun_aot_used_features as used_features,
     bun_aot_used_features_of_program as used_features_of_program,
 };
-
-#[inline(always)]
-pub fn has_compiler() -> bool {
-    !cfg!(feature = "absent") && shared::has_compiler()
-}
 
 pub struct EngineResult(pub Opaque);
 

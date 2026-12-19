@@ -145,7 +145,7 @@ describe.concurrent("reading a property of null throws a TypeError", () => {
 
   // A build that tests for null in front of the load raises no signal, and the case above would hold whatever the program listened for.
   // OHOS denies ptrace to an app, so the sender cannot follow the read.
-  test.skipIf(!isLinux || isASAN || isOhos || !!without("a C compiler"))(
+  test.skipIf(!isLinux || isASAN || isOhos || !!without("C compiler"))(
     "and in that program a read of null raises the signal",
     async () => {
       const [executable, built] = await Promise.all([
