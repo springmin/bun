@@ -5017,7 +5017,7 @@ const kind: number = Shape.kind;
 
   describe("the body of an imported function with a return type", () => {
     // A debug or sanitized build is too slow for this many types, and holds on to freed memory.
-    test.skipIf(isDebug || isASAN)("doesn't keep its types after it's checked", async () => {
+    test.skipIf(isDebug || isASAN || isOhos)("doesn't keep its types after it's checked", async () => {
       const names = Array.from({ length: 200 }, (_, i) => `m${i}`);
       async function peakMegabytes(returnType: string) {
         const module = `export function f()${returnType} {\n${repeat("[{ a: () => ({ b: [{ c: 1 }] }) }];\n", 400)}}\n`;

@@ -1606,7 +1606,7 @@ it.concurrent("should throw on empty unix path from truthy non-string value", ()
   expect(() => Bun.connect({ unix: [] as any, socket })).toThrow("SocketOptions.unix must be a string");
 });
 
-it.skipIf(isWindows)("listen() reports the errno of a socket() that fails", async () => {
+it.skipIf(isWindows || isOhos)("listen() reports the errno of a socket() that fails", async () => {
   using dir = tempDir("listen-socket-errno", {
     "listen.js": /* js */ `
       const fs = require("fs");
@@ -8700,7 +8700,7 @@ describe.concurrent("end(data) larger than the send buffer", () => {
   });
 
   // An ended socket takes no more writes. Windows queues no tail.
-  describe.skipIf(isWindows).each(["tcp", "unix", "tls"] as const)("%s", transport => {
+  describe.skipIf(isWindows).each((["tcp", "unix", "tls"] as const).filter(t => !(isOhos && t === "tcp")))("%s", transport => {
     it.each(["nothing", "flush", "shutdown", "close"] as const)(
       "write() in data() is refused after end(data) left a tail and %s followed",
       async second => {

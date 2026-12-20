@@ -1,6 +1,6 @@
 // `--no-compile-runtime` writes the compiled program without Bun, and `bun --aot-program-file` runs that file.
 import { afterAll, expect } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, isWindows, tempDirWithBunTypes as tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isOhos, isWindows, tempDirWithBunTypes as tempDir } from "harness";
 import {
   appendFileSync,
   closeSync,
@@ -291,7 +291,8 @@ process.send("script:" + process.env.BUN_BE_BUN + ":" + nested.stdout.toString()
   ];
   if (isLinux) changes.push(["copied-over", copyOverItselfWithItsTimes, true]);
   // The check is not in the Bun for Windows, and in a Bun built with AddressSanitizer its handler answers, not Bun's.
-  test.skipIf(isWindows || isASAN).each(changes)(
+  // OHOS procfs/SIGSTOP semantics differ and the process cannot be stopped/observed this way.
+  test.skipIf(isWindows || isASAN || isOhos).each(changes)(
     "says so where a crash follows a write to it: %s",
     async (name, change, isBlamed) => {
       const path = copyOfApp(name);

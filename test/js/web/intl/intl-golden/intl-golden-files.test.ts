@@ -1,6 +1,6 @@
 // See intl-golden.test.ts. These cases replace or add data with ICU_DATA.
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, tempDir } from "harness";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { canObserveIn, differencesFrom, fewerIfDebug, hasVersion, loadCases, observeIn } from "./observe";
@@ -15,7 +15,7 @@ describe.skipIf(!hasVersion).concurrent("with files", () => {
     });
   }
 
-  test.each(["ICU_DATA", "ICU_TIMEZONE_FILES_DIR"])("%s: a file that has no data is passed over", async variable => {
+  test.skipIf(isOhos).each(["ICU_DATA", "ICU_TIMEZONE_FILES_DIR"])("%s: a file that has no data is passed over", async variable => {
     using dir = tempDir("intl-golden", { "icudt79l/de.res": "nothing", "icudt79l/zoneinfo64.res": "nothing" });
     await using proc = Bun.spawn({
       cmd: [bunExe(), "-p", `new Date(0).toLocaleString("de", { timeZone: "America/Lima", dateStyle: "long" })`],

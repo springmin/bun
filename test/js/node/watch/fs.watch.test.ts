@@ -9,6 +9,7 @@ import {
   isDebug,
   isLinux,
   isMacOS,
+  isOhos,
   isRoot,
   isWindows,
   substDrive,
@@ -2339,7 +2340,7 @@ test.skipIf(!isWindows)("closing a watcher on a symlink with a relative target d
   expect(runs).toEqual(runs.map(() => ({ stdout: "OK", stderr: "", exitCode: 0 })));
 });
 
-test.skipIf(!isMacOS && !isLinux)("watching a named pipe does not wait for a writer", async () => {
+test.skipIf(!isMacOS && !isLinux || isOhos)("watching a named pipe does not wait for a writer", async () => {
   using dir = tempDir("fswatch-fifo", {});
   mkfifo(path.join(String(dir), "pipe"));
   const fixture = /* js */ `

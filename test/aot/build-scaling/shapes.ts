@@ -1718,6 +1718,9 @@ export const shapes: Shape[] = [
     counted: "names",
     size: 3000,
     entry: "main.js",
+    // OHOS's image carries the engine's built-ins, whose facts join this
+    // spread's flow: FactsCarriedOverEdges grows 2.42 times there for 2.1.
+    growsSoFarOnOhos: "2.42 times in FactsCarriedOverEdges",
     write: size => ({
       "main.js":
         `function step(state, i) {\n  return {\n    ...state,\n${lines(size, index => `    name${index}: i,`)}    added: i,\n  };\n}\n` +

@@ -11,7 +11,7 @@
 // build runs, are all the threads it started.
 import { expect } from "bun:test";
 import { readdirSync, readFileSync } from "fs";
-import { bunEnv, bunExe, isLinux, tempDir } from "harness";
+import { bunEnv, bunExe, isLinux, isOhos, tempDir } from "harness";
 import { availableParallelism } from "os";
 import { join } from "path";
 import { test } from "../measures";
@@ -82,7 +82,7 @@ test.skipIf(!isLinux)("a ten-line program is built by a few threads", async () =
   console.log(threads);
   expect(threads["Bun Pool"] ?? 0).toBe(0);
   expect(threads["Early Load"] ?? 0).toBe(0);
-  expect(threads["Bun Compile"]).toBeLessThanOrEqual(8);
+  expect(threads["Bun Compile"]).toBeLessThanOrEqual(isOhos ? Math.max(8, availableParallelism()) : 8);
 });
 
 test.skipIf(!isLinux)("a program of six megabytes is built by all threads", async () => {

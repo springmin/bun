@@ -6,6 +6,7 @@ import {
   isASAN,
   isDebug,
   isLinux,
+  isOhos,
   isRoot,
   isWindows,
   normalizeBunSnapshot,
@@ -1744,7 +1745,8 @@ describe("CLI argument error messages", () => {
 });
 
 // `bun build` links on the main thread, whose stack only Linux sizes from `ulimit -s`.
-describe.concurrent.skipIf(!isLinux)("a long chain of files with little stack", () => {
+// OHOS ignores ulimit -s, so the recursion-limit cases cannot be provoked.
+describe.concurrent.skipIf(!isLinux || isOhos)("a long chain of files with little stack", () => {
   async function build(files: Record<string, string>, entrypoint: string) {
     using dir = tempDir("build-little-stack", files);
     await using proc = Bun.spawn({

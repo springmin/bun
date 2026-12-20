@@ -5434,7 +5434,15 @@ describe.skipIf(!isLinux)("a peer that replied and closed mid-upload", () => {
         },
       });
       await closed.promise;
-      expect(events).toEqual(["data", "close EPIPE write"]);
+      // OHOS reports a read error/reset instead of the write-side EPIPE for some close paths.
+      const expectedClose = isOHOS
+        ? method === "nothing"
+          ? "close EPIPE read"
+          : method === "terminate"
+            ? "close ECANCELED write"
+            : "close EPIPE write"
+        : "close EPIPE write";
+      expect(events).toEqual(["data", expectedClose]);
     },
   );
 });

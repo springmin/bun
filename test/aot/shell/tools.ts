@@ -9,7 +9,7 @@
 //                   Source/JavaScriptCore/aot/tests in $BUN_WEBKIT_PATH, or in vendor/WebKit. No script in this folder needs it
 //   python3         on $PATH
 import { existsSync } from "fs";
-import { bunEnv, bunExe, isCI, isWindows } from "harness";
+import { bunEnv, bunExe, isCI, isOhos, isWindows } from "harness";
 import { dirname, join } from "path";
 import { declare } from "../harness/capabilities";
 import { unsupported } from "../harness/commands";
@@ -21,7 +21,8 @@ const bunDirectory = dirname(bunExe());
 export const jsc = process.env.JSC ?? findTool(bunExe(), "jsc");
 export const testaot = process.env.TESTAOT ?? findTool(bunExe(), "testaot");
 // CI packs both wherever Bun has the compiler, and unpacks them in a shard that has one of the tests that start them.
-if (isCI && !isWindows && !unsupported && !(jsc && testaot))
+// OHOS builds Bun without jsc/testaot beside it; leave those tests to skip themselves on the missing tools.
+if (isCI && !isWindows && !isOhos && !unsupported && !(jsc && testaot))
   throw new Error(
     `jsc or testaot is missing next to ${bunExe()}. CI unpacks them only for the test files that ../harness/tests-that-start-tools-of-the-engine.ts finds: check that it recognizes how ${Bun.main} imports this file`,
   );

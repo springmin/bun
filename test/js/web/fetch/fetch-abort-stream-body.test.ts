@@ -1,7 +1,7 @@
 import { dlopen, read } from "bun:ffi";
 import { socketFaultInjection } from "bun:internal-for-testing";
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, isMacOS, libcPathForDlopen, tempDir, tls as tlsCert } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isMacOS, isOhos, libcPathForDlopen, tempDir, tls as tlsCert } from "harness";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -714,7 +714,7 @@ test.skipIf(!isMacOS)("server socket sees 'end' when a fetch upload is aborted m
 });
 
 // A proxy that has paused reading notices a FIN at once, but an RST only at its next write.
-describe.skipIf(!isLinux)("how a fetch that gives up closes its connection", () => {
+describe.skipIf(!isLinux || isOhos)("how a fetch that gives up closes its connection", () => {
   const body = Buffer.concat([Buffer.alloc(2 * 1024 * 1024, "x"), Buffer.from("END")]);
   const post = { method: "POST", body, tls: { ca: tlsCert.cert } };
   const TIME_WAIT = "06";

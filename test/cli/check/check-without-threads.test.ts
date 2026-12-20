@@ -1,13 +1,13 @@
 // Under a limit on threads (`ulimit -u`, a container's pids limit) that is reached, the check says so. It used to wait
 // forever for the threads of its pool.
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isOHOS, tempDir } from "harness";
 import { run } from "../../aot/harness/run";
 
 // The limit doesn't bind root.
 const isRoot = process.getuid?.() === 0;
 
-describe.skipIf(!isLinux || isASAN || isRoot)("where no thread can be started", () => {
+describe.skipIf(!isLinux || isASAN || isRoot || isOHOS)("where no thread can be started", () => {
   test.concurrent.each([[[]], [["--threads=1"]], [["--threads=8"]]])("bun check %j", async flags => {
     using dir = tempDir("check-without-threads", {
       "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [], lib: ["esnext"] } }),

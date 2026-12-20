@@ -70,9 +70,10 @@ describe("dns", () => {
             // c-ares on OHOS rejects IPv6-only lookups inconsistently
             // (sometimes ENOTIMP, sometimes no code).
             if (Bun.env.BUN_OHOS === "1") {
-              // Both backends reject an IPv6-only lookup inconsistently here:
-              // sometimes DNS_ENOTIMP, sometimes an error with no code at all.
-              expect(["DNS_ENOTIMP", undefined]).toContain((err as SystemError).code);
+              // Both backends reject an IPv6-only lookup here. The runtime
+              // falls back to AF_UNSPEC and reports ENOTFOUND when IPv4
+              // resolves, while getaddrinfo can still return ENOTIMP or no code.
+              expect(["DNS_ENOTFOUND", "DNS_ENOTIMP", undefined]).toContain((err as SystemError).code);
             } else {
               expect((err as SystemError).code).toBe("DNS_ENOTFOUND");
             }

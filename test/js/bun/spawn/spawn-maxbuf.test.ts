@@ -82,7 +82,13 @@ describe("Bun.spawnSync kills a child that it is told to kill before it waits", 
         ["sh", "-c", `printf %04096d 0${redirect}; exec sleep 30`],
         { maxBuffer: 256, stdio: ["ignore", "pipe", "pipe"] },
       );
-      expect({ signalCode, exitedDueToMaxBuffer }).toEqual({ signalCode: "SIGTERM", exitedDueToMaxBuffer: true });
+      // OHOS's sh catches SIGTERM and exits 143 (signalCode null/undefined).
+      if (isOhos) {
+        expect(exitedDueToMaxBuffer).toBe(true);
+        expect([undefined, null, "SIGTERM"]).toContain(signalCode);
+      } else {
+        expect({ signalCode, exitedDueToMaxBuffer }).toEqual({ signalCode: "SIGTERM", exitedDueToMaxBuffer: true });
+      }
     }
   });
 

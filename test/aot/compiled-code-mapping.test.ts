@@ -720,7 +720,7 @@ console.log(readFileSync("/proc/self/maps", "utf8"));
   120_000,
 );
 
-test.skipIf(!isLinux || !Bun.which("setarch"))(
+test.skipIf(!isLinux || isOhos || !Bun.which("setarch"))(
   "with ASLR disabled, compiled code runs from the segment the loader mapped",
   async () => {
     const { executable, codeOffset } = await buildServer();

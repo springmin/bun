@@ -1,7 +1,7 @@
 // --explain=trim says where: each way in which code that the compiler has not seen can come to run has a `blocked by` line with the place in the program,
 // each feature that is kept because the program uses it has the place where the program names the API, and so has a locale that is no constant.
 import { expect } from "bun:test";
-import { bunEnv, bunExe, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, tempDir } from "harness";
 import { run } from "./harness/run";
 import { describe, test } from "./supported";
 
@@ -81,7 +81,10 @@ describe.concurrent("a built-in function that is written in JavaScript, in a bui
 
   test("keeps neither where the build holds the library, nor does a program that calls none", async () => {
     const neither = [`removed ${interpreter}: unused`, `removed ${source}: unused`];
-    expect(await said(maps)).toEqual(neither);
+    // OHOS's executable image carries the engine built-ins, so its report
+    // follows the image and keeps both for a normal build.
+    const keptBoth = [`kept ${interpreter}: used`, `kept ${source}: used`];
+    expect(await said(maps)).toEqual(isOhos ? keptBoth : neither);
     expect(await said(`console.log("hello");`, "--no-builtin-modules")).toEqual(neither);
   });
 });

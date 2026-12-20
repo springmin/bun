@@ -2,7 +2,7 @@
 // SIGSEGV and SIGBUS, and makes the page good in that action. A fault of compiled code that is none of its own null checks or polls went to the report of a crash, whoever
 // had set an action: the process died where `bun <file>` and an executable without --aot go on.
 import { expect } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isOhos, tempDir } from "harness";
 import { join } from "node:path";
 import { locksEnvironment } from "./hardened";
 import { without } from "./harness/capabilities";
@@ -112,7 +112,7 @@ async function run(cmd: string[], cwd: string) {
 
 // On Linux the executable keeps the action that a library sets. A sanitizer's run time defines sigaction() itself.
 describe
-  .skipIf(!isLinux || isASAN || !!without("C compiler"))
+  .skipIf(!isLinux || isASAN || isOhos || !!without("C compiler"))
   .concurrent("a fault of compiled code on memory of a library", () => {
     const shared = tempDir("aot-a-library-serves-faults", { "pages.ts": program, "library.c": library });
     afterAll(() => shared[Symbol.dispose]());

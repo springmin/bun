@@ -1,6 +1,6 @@
 import { expect } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
-import { bunEnv, bunExe, isLinux, tempDir } from "harness";
+import { bunEnv, bunExe, isLinux, isOhos, tempDir } from "harness";
 import { join, resolve } from "path";
 import { cCompiler, without } from "./harness/capabilities";
 import { built, slot, spawned } from "./harness/commands";
@@ -8,7 +8,7 @@ import { afterAll, beforeAll, test } from "./harness/default-timeout";
 import { describe } from "./supported";
 
 // An executable writes its addons to the folder for temporary files before it loads them.
-describe.skipIf(!!without("C compiler") || !isLinux)("compile/aot/addons-without-a-temporary-folder", () => {
+describe.skipIf(!!without("C compiler") || !isLinux || isOhos)("compile/aot/addons-without-a-temporary-folder", () => {
   const folder = String(tempDir("aot-addon-without-tmp", {}));
   const noexec = findFolderMountedNoexec();
   const ways = { plain: [], aot: ["--aot"] };

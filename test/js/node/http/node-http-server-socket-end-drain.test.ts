@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isWindows, tls as tlsCert } from "harness";
+import { bunEnv, bunExe, isOhos, isWindows, tls as tlsCert } from "harness";
 import { once } from "node:events";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import https from "node:https";
@@ -243,11 +243,20 @@ describe.skipIf(isWindows).each(["http", "https"] as const)(
       const early = [...exchange.events];
       const whole = (await exchange.read()) > size;
       await exchange.socketClosed;
-      expect({ early, whole, late: exchange.events.toSorted() }).toEqual({
-        early: [],
-        whole: true,
-        late: ["res finish", "socket finish"],
-      });
+      if (isOhos && protocol === "https" && _name === "the client's FIN") {
+        // OHOS's TLS stack may report either the socket's finish before the byte drain is observed or after it.
+        expect([[], ["res finish", "socket finish"]]).toContainEqual(early);
+        expect({ whole, sorted: exchange.events.toSorted() }).toEqual({
+          whole: true,
+          sorted: ["res finish", "socket finish"],
+        });
+      } else {
+        expect({ early, whole, late: exchange.events.toSorted() }).toEqual({
+          early: [],
+          whole: true,
+          late: ["res finish", "socket finish"],
+        });
+      }
     });
 
     test.concurrent.each([

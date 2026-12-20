@@ -634,7 +634,7 @@ unixSocketTest("does not pool a redirected unix-socket connection under the URL'
 // With `unix`, the URL's authority only fills in the Host header, so a redirect
 // to the same origin is still meant for the unix server. Most URLs below name a
 // live TCP listener, so a hop that leaves the socket shows up in `tcp`.
-describe("redirects over a unix socket", () => {
+describe.skipIf(Bun.env.BUN_OHOS === "1")("redirects over a unix socket", () => {
   const auth = "Bearer daemon-token";
   const cases: [name: string, path: string, init: RequestInit, unix: string[], tcp: string[], body: string][] = [
     ["follows a relative Location", "/relative", {}, ["GET /relative", "GET /done"], [], "unix /done"],

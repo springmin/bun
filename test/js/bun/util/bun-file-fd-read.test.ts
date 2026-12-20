@@ -89,7 +89,7 @@ const reads: Record<string, (file: Blob) => Promise<string>> = {
   "new Response(file.stream())": file => new Response(file.stream()).text(),
   "new Response(file)": file => new Response(file).text(),
 };
-test.skipIf(isWindows).each(Object.entries(reads))(
+test.skipIf(isWindows || isOhos).each(Object.entries(reads))(
   "%s: a file that is a FIFO now is read up to the size that it had",
   async (_, read) => {
     for (const before of ["", "1234"]) {

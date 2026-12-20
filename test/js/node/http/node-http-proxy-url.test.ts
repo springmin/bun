@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, nodeExe, normalizeBunSnapshot } from "harness";
+import { bunEnv, bunExe, isOhos, nodeExe, normalizeBunSnapshot } from "harness";
 import { once } from "node:events";
 import net from "node:net";
 import { join } from "node:path";
 
 describe("HTTP server with proxy-style absolute URLs", () => {
-  test("tests should run on node.js", async () => {
+  // The device's Node redacts credentials in proxy URL error messages, unlike the Node version CI runs this with.
+  test.skipIf(isOhos)("tests should run on node.js", async () => {
     await using process = Bun.spawn({
       cmd: [nodeExe()!, "--test", join(import.meta.dir, "node-http-proxy-url.node.mts")],
       stdout: "inherit",

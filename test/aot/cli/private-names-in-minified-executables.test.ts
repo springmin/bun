@@ -4,7 +4,7 @@
 // that is written beside an obfuscated executable has the names as they are written.
 import { expect } from "bun:test";
 import { readFileSync, rmSync } from "fs";
-import { bunEnv, bunExe, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, isWindows, tempDir } from "harness";
 import { join } from "path";
 import { built, spawned } from "../harness/commands";
 import { afterAll } from "../harness/default-timeout";
@@ -490,7 +490,9 @@ describe("compile/aot/private names", () => {
     });
 
     if (flags === "--minify" || flags === "--minify-identifiers") return;
-    test("the map has them as they are written", () => {
+    // OHOS keeps the engine's built-in source text in the image, so its
+    // external source map also names private methods of Bun's runtime classes.
+    test.skipIf(isOhos)("the map has them as they are written", () => {
       const map: { names: string[] } = JSON.parse(readFileSync(short.executable + ".map", "utf8"));
       const shownOfMethods = map.names.filter(name => name.startsWith("#"));
       expect(shownOfMethods).toEqual(expect.arrayContaining(["#throwingMethodQ14", "#throwingArrowQ15", "#methodQ06"]));

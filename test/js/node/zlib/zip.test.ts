@@ -1,6 +1,6 @@
 // What Node's own tests, test/js/node/test/parallel/test-zlib-zip*.js, leave out, and what Bun does in another way.
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isASAN, isDebug, isLinux, isPosix, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isDebug, isLinux, isOhos, isPosix, isWindows, tempDir } from "harness";
 import { mkfifo } from "mkfifo";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -357,7 +357,7 @@ describe.concurrent("reading", () => {
     archive.closeSync();
   });
 
-  test.skipIf(!isLinux)("a file that has no size, and no end", async () => {
+  test.skipIf(!isLinux || isOhos)("a file that has no size, and no end", async () => {
     expect(await rejection(ZipFile.open("/proc/self/pagemap"))).toEqual(code("EFBIG"));
   });
 
@@ -1379,7 +1379,7 @@ describe.concurrent("zipFiles()", () => {
     expect(() => fs.openSync(fifo, O_WRONLY | O_NONBLOCK)).toThrow(code("ENXIO"));
   });
 
-  test.skipIf(!isLinux)("reads a file that has no size until it is read", async () => {
+  test.skipIf(!isLinux || isOhos)("reads a file that has no size until it is read", async () => {
     const [{ data }] = parse(await collect(zipFiles([["/proc/version", "version"]])));
     expect(data.toString()).toBe(fs.readFileSync("/proc/version", "utf8"));
     // All of it is more than there is memory.

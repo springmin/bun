@@ -32,6 +32,7 @@ async function startServer(): Promise<Server> {
     cwd: tmpDir,
     env: {
       PATH: process.env.PATH,
+      HOME: process.env.HOME,
       CARGO_HOME: process.env.CARGO_HOME,
       RUSTUP_HOME: process.env.RUSTUP_HOME,
       RUSTUP_TOOLCHAIN: process.env.RUSTUP_TOOLCHAIN,

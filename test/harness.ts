@@ -90,6 +90,10 @@ export const bunEnv: NodeJS.Dict<string> = {
   // /tmp (rename denied by MAC) or the app cacheDir.
   ...(isOHOS && {
     TMPDIR: process.env.BUN_TEST_TMPDIR || process.env.TMPDIR || "/data/storage/el2/base/tmp",
+    // The device shell sets NO_PROXY=localhost for its own network stack;
+    // proxy tests set up local origins and expect no inherited bypass.
+    NO_PROXY: undefined,
+    no_proxy: undefined,
   }),
   // Windows spells PATH `Path`. `{ ...bunEnv, PATH }` would then hold both, and which one a child
   // process gets depends on the other variables.

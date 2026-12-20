@@ -10,6 +10,7 @@ import {
   bunExe,
   getPuppeteerInstallEnv,
   isCI,
+  isOhos,
   isWindows,
   tmpdirSync,
   toMatchNodeModulesAt,
@@ -23,6 +24,7 @@ let root = tmpdirSync();
 const puppeteerInstallEnv = getPuppeteerInstallEnv();
 
 beforeAll(async () => {
+  if (isOhos) return;
   await rm(root, { recursive: true, force: true });
   await cp(join(import.meta.dir, "../"), root, { recursive: true, force: true });
   await rm(join(root, ".next"), { recursive: true, force: true });
@@ -98,6 +100,7 @@ async function getDevServerURL() {
 }
 
 beforeAll(async () => {
+  if (isOhos) return;
   copyFileSync(join(root, "src/Counter1.txt"), join(root, "src/Counter.tsx"));
 
   // Skip the browser download inside `bun i`: puppeteer is default-trusted so
@@ -150,7 +153,7 @@ afterAll(() => {
 const puppeteer_unsupported = process.platform === "linux" && process.arch === "arm64";
 
 // https://github.com/oven-sh/bun/issues/11255
-test.skipIf(puppeteer_unsupported || (isWindows && isCI))(
+test.skipIf(puppeteer_unsupported || isOhos || (isWindows && isCI))(
   "hot reloading works on the client (+ tailwind hmr)",
   async () => {
     expect(dev_server).not.toBeUndefined();

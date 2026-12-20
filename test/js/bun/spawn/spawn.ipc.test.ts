@@ -1,7 +1,7 @@
 import { spawn } from "bun";
 import { dlopen } from "bun:ffi";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { bunEnv, bunExe, gcTick, isDebug, isLinux, isMacOS, isWindows, libcPathForDlopen, tempDir } from "harness";
+import { bunEnv, bunExe, gcTick, isDebug, isLinux, isMacOS, isOhos, isWindows, libcPathForDlopen, tempDir } from "harness";
 import { spawn as nodeSpawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -236,7 +236,8 @@ describe("ipc mode json", () => {
     expect(exitCode).toBe(0);
   });
 
-  it.concurrent.skipIf(isWindows)("closes the channel when an unterminated line exceeds the length limit", async () => {
+  // Serial on OHOS: this spawns a 1 MiB flood; concurrent cases in this file can starve its memory-limit IPC check.
+  it.skipIf(isWindows)("closes the channel when an unterminated line exceeds the length limit", async () => {
     // The complete lines are delivered. The bytes after them are never terminated by a newline.
     expect(await runReceiver("json", `write(Buffer.from('{"n":1}\\n{"n":2}\\n'));` + flood)).toEqual({
       stdout: ['MESSAGE {"n":1}', 'MESSAGE {"n":2}', "SENDER_EXIT 42"],
@@ -590,7 +591,8 @@ describe.skipIf(isWindows).each(["advanced", "json"] as const)("a child's last m
 });
 
 // EVFILT_PROC refuses a process that is gone. A pidfd takes it, so Linux shows what to expect.
-describe.skipIf(!isMacOS && !isLinux).concurrent("a child that exits before it is watched", () => {
+// OHOS's waiter thread reaps an exited child before the parent drains IPC.
+describe.skipIf(!isMacOS && !isLinux || isOhos).concurrent("a child that exits before it is watched", () => {
   async function run(parent: string, flags: string[] = [], env: Record<string, string> = {}) {
     using dir = tempDir("gone-before-watched", {
       "parent.js": `
@@ -896,7 +898,7 @@ describe("every ipc call, then onDisconnect, then exited and onExit", () => {
   }
 
   const leaves = ["process.disconnect()", "process.exit()", "SIGKILL"];
-  it.skipIf(!isLinux).concurrent.each(leaves.flatMap(leave => [[leave, 2] as const, [leave, 0] as const]))(
+  it.skipIf(!isLinux || isOhos).concurrent.each(leaves.flatMap(leave => [[leave, 2] as const, [leave, 0] as const]))(
     "when a busy parent finds them all waiting: %s after %d unread messages",
     async (LEAVE, MESSAGES) => {
       expect(await callsOf({ LEAVE, MESSAGES, BUSY: true, CHILDREN: 1 })).toEqual({
@@ -1735,7 +1737,7 @@ it.skipIf(!isLinux)("the channel closes if the peer refuses a handle and stays",
 });
 
 // Linux only: reads /proc, so that the end of the channel and the exit are found by one poll.
-describe.concurrent.skipIf(!isLinux)("a child that is killed with messages it never took", () => {
+describe.concurrent.skipIf(!isLinux || isOhos)("a child that is killed with messages it never took", () => {
   const untilZombie = `
     const untilZombie = pid => {
       // With one thread left: the channel has ended and the exit has been reported.

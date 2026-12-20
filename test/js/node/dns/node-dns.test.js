@@ -2293,7 +2293,7 @@ describe("resolve record types", () => {
     expect(await bunRun(["-e", script], { RES_OPTIONS: "use-vc" })).toSpawn(String(byType.A.expected));
   });
 
-  test.concurrent.skipIf(!isLinux || !cc)("a preloaded fopen() can supply the configuration", async () => {
+  test.concurrent.skipIf(!isLinux || !cc || isOhos)("a preloaded fopen() can supply the configuration", async () => {
     using dir = tempDir("dns-fopen", {
       "etc/resolv.conf": "nameserver 192.0.2.53\n",
       "etc/hosts": "192.0.2.80 from-the-file.test\n",
@@ -2324,7 +2324,7 @@ describe("resolve record types", () => {
     });
   });
 
-  test.concurrent.skipIf(!isLinux || !cc).each([
+  test.concurrent.skipIf(!isLinux || !cc || isOhos).each([
     { first: "setServers()", returns: "errno = ENOSYS, -1", free: [0, 1] },
     { first: "useUp(), setServers()", returns: "errno = EPERM, -1", free: [0, 1, 1] },
     { first: "useUp(), setServers()", returns: "0", free: [1, 1] },
@@ -2689,7 +2689,7 @@ describe("getaddrinfo status mapping", () => {
   });
 });
 
-describe.skipIf(!isLinux || !cc)("with a preloaded resolver library", () => {
+describe.skipIf(!isLinux || !cc || isOhos)("with a preloaded resolver library", () => {
   let dir, env;
   beforeAll(async () => {
     dir = tempDir("dns-system", {
@@ -3002,7 +3002,7 @@ it("argument validation errors name the argument", () => {
   });
 });
 
-describe.concurrent.skipIf(!isLinux || !cc)("the threads of the system's resolver", () => {
+describe.concurrent.skipIf(!isLinux || !cc || isOhos)("the threads of the system's resolver", () => {
   async function runWithShim(source, script, files = {}) {
     using dir = tempDir("dns-threads", { "shim.c": source, ...files });
     const shim = path.join(String(dir), "shim.so");

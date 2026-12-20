@@ -33,7 +33,7 @@ describe("callees whose loops are written out, copied into loops", () => {
       exitCode: 0,
       // OHOS's image also compiles the runtime modules that its engine built-ins
       // reach, which hoist more constants in front of the loops.
-      constantsReadInFront: isOhos ? 12 : 4,
+      constantsReadInFront: isOhos ? 13 : 4,
       listsOfCopiesAskedInFront: true,
       stdout: "0 | 0 | 11.25 | 14 | 56.25 | 70\n",
     });

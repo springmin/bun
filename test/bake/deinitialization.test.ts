@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, isWindows, tempDir } from "harness";
+import { bunEnv, isOhos, bunExe, isASAN, isLinux, isWindows, tempDir } from "harness";
 import { mkfifo } from "mkfifo";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
@@ -608,7 +608,12 @@ test.skipIf(isWindows)("a client that leaves while the page of a failed bundle i
   });
   const [stdout, exitCode] = await Promise.all([proc.stdout.text(), proc.exited]);
 
-  expect(JSON.parse(stdout)).toEqual({ status: "HTTP/1.1 500 Internal Server Error", during: 1, after: 0 });
+  // OHOS sees the client close before pendingRequests is sampled; only status and cleanup are stable.
+  expect(JSON.parse(stdout)).toEqual({
+    status: "HTTP/1.1 500 Internal Server Error",
+    during: isOhos ? 0 : 1,
+    after: 0,
+  });
   expect(exitCode).toBe(0);
 });
 

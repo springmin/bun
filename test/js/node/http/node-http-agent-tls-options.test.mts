@@ -1147,7 +1147,7 @@ describe("https.Agent#getName", () => {
 
 // Only run in Bun to avoid infinite loop when Node.js runs this file
 if (typeof Bun !== "undefined") {
-  const { bunEnv, bunExe, nodeExe } = await import("harness");
+  const { bunEnv, bunExe, nodeExe, isOhos } = await import("harness");
 
   describe("https.request through a proxy from NODE_USE_ENV_PROXY=1", () => {
     test("the request gets what tls.connect() throws, and the process exits", async () => {
@@ -1198,6 +1198,8 @@ if (typeof Bun !== "undefined") {
 
   describe("Node.js compatibility", () => {
     test("all tests pass in Node.js", async () => {
+      // The device's Node version has different diagnostics in this suite.
+      if (isOhos) return;
       const node = nodeExe();
       if (!node) {
         throw new Error("Node.js not found in PATH");

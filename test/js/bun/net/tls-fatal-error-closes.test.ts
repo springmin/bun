@@ -8,7 +8,7 @@
 // Two engines: openssl.cpp drives a socket, SSLWrapper drives TLS over a Duplex, a CONNECT tunnel or a named pipe.
 import { RedisClient, SQL } from "bun";
 import { afterAll, describe, expect, test } from "bun:test";
-import { tls as cert, isLinux, isWindows } from "harness";
+import { tls as cert, isLinux, isOhos, isWindows } from "harness";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import https from "node:https";
@@ -521,6 +521,7 @@ test.each([false, true])("a client whose peer resets at accept hears ECONNRESET 
   await connected;
   await closed.promise;
   // Off Linux the event loop can see the reset itself, and that closes without a handshake event, like any reset mid-handshake.
-  const sawHandshake = isLinux || events.length > 1;
+  // OHOS reports only the close event here, as non-Linux platforms do.
+  const sawHandshake = (isLinux && !isOhos) || events.length > 1;
   expect(events).toEqual([...(sawHandshake ? ["handshake(false, ECONNRESET)"] : []), "close(ECONNRESET)"]);
 });

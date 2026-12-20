@@ -4,7 +4,7 @@
  * notes in `ran` that it started. Commands that have to overlap wait for each other's files, never for time.
  */
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isWindows, nodeExeAtLeast, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, isWindows, nodeExeAtLeast, tempDir } from "harness";
 import {
   appendFileSync,
   existsSync,
@@ -1794,7 +1794,8 @@ describe.concurrent("lockBuildDir", () => {
     expect(turns(String(dir))).toEqual({ 2: "over" });
   });
 
-  test.skipIf(isWindows)("waits for a process that is suspended", async () => {
+  // OHOS does not stop/observe a suspended child the way this probes for.
+  test.skipIf(isWindows || isOhos)("waits for a process that is suspended", async () => {
     using dir = tempDir("build-lock", {});
     await using holder = await holderOf(String(dir));
     holder.kill("SIGSTOP");

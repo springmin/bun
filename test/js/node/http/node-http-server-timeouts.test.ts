@@ -1,6 +1,6 @@
 import { fakeLibraryTimers, setSocketOptions } from "bun:internal-for-testing";
 import { describe, expect, jest, setSystemTime, test } from "bun:test";
-import { bunEnv, bunExe, isLinux, isWindows, tls as tlsCert } from "harness";
+import { bunEnv, bunExe, isLinux, isOhos, isWindows, tls as tlsCert } from "harness";
 import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import http from "node:http";
@@ -1121,7 +1121,7 @@ describe("node:http server timeout enforcement", () => {
     }
   }
 
-  test.skipIf(!isLinux)("socket.setKeepAlive() and the keepAlive option turn on TCP keep-alive", async () => {
+  test.skipIf(!isLinux || isOhos)("socket.setKeepAlive() and the keepAlive option turn on TCP keep-alive", async () => {
     const timers = async (options: http.ServerOptions) => {
       const server = http.createServer(options, (req, res) => {
         const accepted = kernelTimer(req.socket);

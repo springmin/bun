@@ -1592,7 +1592,15 @@ describe.concurrent("bun test --isolate", () => {
     const pidB = String(dir) + "/pid-b.txt";
 
     await using proc = Bun.spawn({
-      cmd: [bunExe(), "test", "--isolate", "./a-spawn.test.ts", "./b-spawn.test.ts", "./c-check.test.ts"],
+      cmd: [
+        bunExe(),
+        "test",
+        "--isolate",
+        ...(isOhos ? ["--timeout=30000"] : []),
+        "./a-spawn.test.ts",
+        "./b-spawn.test.ts",
+        "./c-check.test.ts",
+      ],
       env: { ...bunEnv, PID_FILE_A: pidA, PID_FILE_B: pidB },
       cwd: String(dir),
       stderr: "pipe",

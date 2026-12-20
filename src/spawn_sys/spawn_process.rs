@@ -935,6 +935,8 @@ pub fn spawn_process_posix(
     // the already-signed interpreter; the script path becomes an argv entry
     // and is only opened/read (not exec'd) by the interpreter.
     #[cfg(target_env = "ohos")]
+    let mut _ohos_shebang_error: Option<bun_sys::Error> = None;
+    #[cfg(target_env = "ohos")]
     let _ohos_shebang_keepalive: Option<(std::ffi::CString, Vec<std::ffi::CString>)> = 'shim: {
         use std::io::Read as _;
         use std::os::unix::ffi::OsStrExt as _;
@@ -945,6 +947,23 @@ pub fn spawn_process_posix(
             _ => break 'shim None,
         };
         if &buf[..2] != b"#!" {
+            break 'shim None;
+        }
+        let script_cs = match std::ffi::CString::new(argv0_cstr.to_bytes()) {
+            Ok(c) => c,
+            Err(_) => break 'shim None,
+        };
+        // The kernel refuses to exec a file without an execute bit with EACCES;
+        // manual shebang expansion must keep that check instead of running the
+        // interpreter on a non-executable script.
+        let script_z = bun_core::ZStr::from_cstr(script_cs.as_c_str());
+        if !bun_sys::is_executable_file_path(script_z) {
+            if std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+                _ohos_shebang_error = Some(bun_sys::Error::from_code(
+                    bun_sys::E::EACCES,
+                    bun_sys::Tag::posix_spawn,
+                ));
+            }
             break 'shim None;
         }
         let line_end = strings::index_of_char_usize(&buf[..n], b'\n').unwrap_or(n);
@@ -983,10 +1002,6 @@ pub fn spawn_process_posix(
             Ok(c) => c,
             Err(_) => break 'shim None,
         };
-        let script_cs = match std::ffi::CString::new(argv0_cstr.to_bytes()) {
-            Ok(c) => c,
-            Err(_) => break 'shim None,
-        };
         let arg_cs = match arg_b {
             Some(a) => match std::ffi::CString::new(a) {
                 Ok(c) => Some(c),
@@ -1001,6 +1016,10 @@ pub fn spawn_process_posix(
         owned.push(script_cs);
         Some((interp_cs, owned))
     };
+    #[cfg(target_env = "ohos")]
+    if let Some(err) = _ohos_shebang_error {
+        return Ok(Err(err));
+    }
     #[cfg(target_env = "ohos")]
     let _ohos_argv: Option<Vec<Option<CStrRef<'_>>>> =
         _ohos_shebang_keepalive.as_ref().map(|(interp, owned)| {

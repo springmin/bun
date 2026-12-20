@@ -71,7 +71,9 @@ function expectTargetsRelease(stderr: string, version: string) {
 }
 
 function fakeReleaseScript(version: string): string {
-  return `#!/bin/sh\nprintf '%s\\n' '${version}'\n`;
+  // echo is a shell builtin everywhere; OHOS's toybox sh has no printf builtin
+  // and the no-PATH test runs the script with an empty PATH.
+  return `#!/bin/sh\necho '${version}'\n`;
 }
 
 // Cover every platform/arch/abi/cpu combination so the asset list matches

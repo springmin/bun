@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { bunEnv, bunExe, isLinux, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, isLinux, isOhos, isWindows, tempDir } from "harness";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import fs from "node:fs";
@@ -760,7 +760,7 @@ describe.concurrent("WriteStream with a custom _write()", () => {
     });
 
     // Every write to /dev/full fails with ENOSPC. The chunk is too large for the sink to keep it for later.
-    it.skipIf(!isLinux)("for a full device", async () => {
+    it.skipIf(!isLinux || isOhos)("for a full device", async () => {
       expect(await run(script("Buffer.alloc(1024 * 1024)"), `fs.openSync("/dev/full", "w")`)).toEqual({
         stdout: "",
         log: expectedLog("ENOSPC"),
@@ -780,7 +780,7 @@ describe.concurrent("WriteStream with a custom _write()", () => {
   });
 
   // The sink keeps a small chunk, so it is the flush of end() that fails.
-  it.skipIf(!isLinux)("is not needed for the callback of a failed end() to run before 'error'", async () => {
+  it.skipIf(!isLinux || isOhos)("is not needed for the callback of a failed end() to run before 'error'", async () => {
     expect(await run(`stream.end("a", logCallback("end"));`, `fs.openSync("/dev/full", "w")`)).toEqual({
       stdout: "",
       log: ["end ENOSPC", "error ENOSPC"],

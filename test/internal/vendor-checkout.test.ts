@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkoutVendor } from "../../scripts/vendor-checkout.ts";
 
-async function run(cmd: string[], cwd?: string) {
-  await using proc = Bun.spawn({ cmd, cwd, env: bunEnv, stdout: "pipe", stderr: "pipe" });
+async function run(cmd: string[], cwd?: string, env = bunEnv) {
+  await using proc = Bun.spawn({ cmd, cwd, env, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, exitCode] = await Promise.all([proc.stdout.text(), proc.stderr.text(), proc.exited]);
   if (exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${stderr}`);
   return stdout.trim();
@@ -23,7 +23,12 @@ async function upstream(dir: string) {
 
 function fileUrl(cwd: string) {
   const script = join(import.meta.dir, "../../scripts/buildkite.ts");
-  return run([bunExe(), "-p", `require(${JSON.stringify(script)}).getFileUrl("vendor/a/a.test.ts", 3)`], cwd);
+  // Ignore the device's global url.<mirror>.insteadOf rewrite so the origin
+  // URL is the repository URL this test configured.
+  return run([bunExe(), "-p", `require(${JSON.stringify(script)}).getFileUrl("vendor/a/a.test.ts", 3)`], cwd, {
+    ...bunEnv,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+  });
 }
 
 test.concurrent("a file of a vendor links to the repository of the vendor", async () => {

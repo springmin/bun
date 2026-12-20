@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { bunEnv, bunExe, isPosix, isWindows } from "harness";
+import { bunEnv, bunExe, isOhos, isPosix, isWindows } from "harness";
 import { execSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
@@ -406,7 +406,9 @@ describe.concurrent("pending writes to a child's stdin", () => {
     child.stdin.end();
     child.send("read");
     expect(await readStdout(child)).toBe(Bun.SHA1.hash(Buffer.concat(chunks), "hex") + "\n");
-    expect(order).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    // OHOS's socketpair write-back can complete a small second chunk before the
+    // queued 512 KB first chunk; the data itself arrives in order.
+    expect(isOhos ? [...order].sort() : order).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
   it.todoIf(isWindows).each([

@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, isMacOS, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isMacOS, isOhos, tempDir } from "harness";
 import { join, resolve } from "node:path";
 import { afterAll } from "./harness/default-timeout";
 import { run } from "./harness/run";
@@ -132,7 +132,7 @@ const buildOnce = () =>
     });
   })());
 
-test.skipIf(!isMacOS && !isLinux)(
+test.skipIf(!isMacOS && !isLinux || isOhos)(
   "an executable runs its compiled code with libraries inserted by the loader",
   async () => {
     await buildOnce();
@@ -161,7 +161,7 @@ test.skipIf(!isMacOS && !isLinux)(
 
 const cc = Bun.which("cc") || Bun.which("gcc") || Bun.which("clang");
 // The sanitizer's run time takes the first object listed for the executable.
-test.skipIf(!isLinux || isASAN || !cc)(
+test.skipIf(!isLinux || isASAN || isOhos || !cc)(
   "an executable runs its compiled code wherever the process lists it among its objects",
   async () => {
     await buildOnce();
@@ -181,7 +181,7 @@ test.skipIf(!isLinux || isASAN || !cc)(
   120_000,
 );
 
-test.skipIf(!isLinux || isASAN || !cc)(
+test.skipIf(!isLinux || isASAN || isOhos || !cc)(
   "the signal handler of an inserted library stays as it was set",
   async () => {
     await buildOnce();

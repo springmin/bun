@@ -40,18 +40,53 @@ export TMP="$TMPDIR" TEMP="$TMPDIR"
 # fails with "Error loading shared library libgcc_s.so.1".
 _HB_LIB="/storage/Users/currentUser/.harmonybrew/lib"
 case ":$LD_LIBRARY_PATH:" in *":$_HB_LIB:"*) ;; *) LD_LIBRARY_PATH="$_HB_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;; esac
+# Prefer LLVM 23 tools (clang/lld/llvm-cxxfilt/llvm-undname) over the SDK's
+# older LLVM 15. The trim tests use llvm-undname beside llvm-cxxfilt, and
+# mixing LLVM 23 objects with the SDK's ld.lld fails with "Reader: LLVM 15".
+for _tool_dir in "/storage/Users/currentUser/.harmonybrew/opt/llvm/bin" "/storage/Users/currentUser/.harmonybrew/opt/lld/bin"; do
+  case ":$PATH:" in *":$_tool_dir:"*) ;; *) PATH="$_tool_dir:$PATH" ;; esac
+done
+unset _tool_dir
 export LD_LIBRARY_PATH="/storage/Users/currentUser/.harmonybrew/opt/ohos-sdk/native/llvm/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 
 # ── node-gyp 环境 ──
-# 必须用 harmonybrew 的 c++（llvm@21）：node-gyp 默认 clang++（llvm22.1.7）的
-# 隐式 include 路径含两个 libc++ 且顺序错误，触发 __functional/hash.h 编译失败。
+# LLVM 23 wrappers (repo .bin, created by the native build script) have the
+# libc++ 23 headers Node 26 node-gyp headers need (<source_location>); the SDK
+# clang 15 behind harmonybrew/bin/c++ does not. Use the LLVM 23 wrappers when
+# present and put .bin on PATH so `Bun.which("cc")` tests pick them too.
+_OHOS_REPO_ROOT="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd || pwd)"
+if [ -x "$_OHOS_REPO_ROOT/.bin/aarch64-linux-ohos-clang++" ]; then
+  export CC="$_OHOS_REPO_ROOT/.bin/aarch64-linux-ohos-clang"
+  export CXX="$_OHOS_REPO_ROOT/.bin/aarch64-linux-ohos-clang++"
+  case ":$PATH:" in *":$_OHOS_REPO_ROOT/.bin:"*) ;; *) export PATH="$_OHOS_REPO_ROOT/.bin:$PATH" ;; esac
+else
+  export CXX="${CXX:-/storage/Users/currentUser/.harmonybrew/bin/c++}"
+  export CC="${CC:-/storage/Users/currentUser/.harmonybrew/bin/cc}"
+fi
 # bun install 重装 node_modules 会覆盖 addon.gypi 补丁（sysroot + FP_NAN），
 # 每次全量跑前重新应用。脚本不存在时跳过（不阻塞运行）。
-export CXX="${CXX:-/storage/Users/currentUser/.harmonybrew/bin/c++}"
-export CC="${CC:-/storage/Users/currentUser/.harmonybrew/bin/cc}"
+# The device shell exports NO_PROXY=127.0.0.1,localhost,::1 for its network
+# stack; inherited into tests it bypasses the local proxies that proxy/ws tests
+# set up explicitly. Tests that exercise NO_PROXY set it themselves.
+unset NO_PROXY no_proxy
+# cargo-based fixtures (grpc-js tonic server) drop HOME from their child env;
+# point Cargo/Rustup at the persistent home so the cargo shim finds them.
+export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
 # OHOS 平台标志：测试文件用它做平台特判（如 sharp prebuilt 不可用
 # 时 complex-workspace 用 --ignore-scripts，与 Windows 分支同理）
 export BUN_OHOS="${BUN_OHOS:-1}"
+# Some AOT/trim/builtins tests need the WebKit source tree (for
+# Source/JavaScriptCore/aot generators). bunEnv forwards BUN_WEBKIT_PATH.
+if [ -z "${BUN_WEBKIT_PATH:-}" ]; then
+  for _wk in "${WEBKIT_SRC:-}" "/storage/Users/currentUser/springsources/WebKit" "$_OHOS_REPO_ROOT/vendor/WebKit" "$_OHOS_REPO_ROOT/aot-engine"; do
+    if [ -n "$_wk" ] && [ -d "$_wk/Source/JavaScriptCore/aot" ]; then
+      export BUN_WEBKIT_PATH="$_wk"
+      break
+    fi
+  done
+  unset _wk
+fi
 # OHOS: device tools live in /system/bin (mkfifo, ...), which the runner's PATH
 # does not always carry; the module-graph isolation fixture calls mkfifo.
 case ":$PATH:" in *":/system/bin:"*) ;; *) export PATH="$PATH:/system/bin" ;; esac
@@ -400,6 +435,22 @@ _ohos_watchdog_for() {
       WT=$((TMOUT * 6))       # 1800s
       BT="--expose-internals --smol --timeout ${BUN_TIMEOUT}"
       ;;
+    # ── AOT：编译大量小程序/运行器套件，设备上比 Linux CI 慢得多 ──
+    */aot/build-scaling/*.test.ts)
+      WT=${TMOUT_BUNDLER}
+      BT="--expose-internals --smol --timeout ${BUN_TIMEOUT}"
+      ;;
+    */aot/a-few-of-every-sweep-*.test.ts|*/aot/fixed.test.ts)
+      # Hundreds of independent AOT builds per file (~400 / ~700 cases).
+      WT=$((TMOUT * 8))
+      BT="--expose-internals --smol --timeout ${BUN_TIMEOUT}"
+      ;;
+    */aot/*.test.ts)
+      # AOT suites (folders/runner-suites/everyday programs) compile many small
+      # programs; under 3-way parallelism one attempt can exceed 300-900s.
+      WT=$((TMOUT * 4))
+      BT="--expose-internals --smol --timeout ${BUN_TIMEOUT}"
+      ;;
     # ── 默认 ──
     *)
       WT=${TMOUT}
@@ -557,6 +608,12 @@ run_test() {
     *cli/install/migration/pnpm-migration.test.ts|\
     *cli/install/nested-overrides.test.ts|*cli/install/npmrc.test.ts|\
     *cli/install/public-hoist-pattern.test.ts)
+      _serial=1 ;;
+    # AOT scaling/measurement tests spawn many parallel bun subprocesses.
+    */aot/build-scaling/*.test.ts|*/aot/modules-run-in-the-order-of-plain-bun.test.ts)
+      _serial=1
+      _exclusive=1 ;;
+    */aot/perf/*.test.ts)
       _serial=1 ;;
     # native-plugin 编译/加载 .node 与并发 bun 进程冲突（_Znwm symbol not
     # found：任何并发 bun test 进程存在时 .node 的 libc++ 符号解析竞争）。
@@ -927,7 +984,7 @@ while IFS= read -r f; do
   while true; do
     # 独占测试运行中：非独占测试暂停分派（native-plugin 与任何并发
     # bun 进程冲突，_Znwm symbol not found）
-    if [ "${_exclusive:-0}" -ne 1 ] && [ -d "$PDIR/exclusive.lock" ]; then
+    if [ -d "$PDIR/exclusive.lock" ]; then
       sleep 1
       continue
     fi

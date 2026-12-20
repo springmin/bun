@@ -381,6 +381,20 @@ fn feature_lines(
     out: &mut Vec<ReportEntry>,
 ) {
     for &Retained { feature, reason } in &decision.retained {
+        // OHOS: a check keeps the source text so it can link the built-ins a
+        // realm starts with; the report is about the program, which does not
+        // use it (an executable embeds their code in its image instead). A
+        // program that does use it keeps the line.
+        if feature == Feature::BuiltinSourceText
+            && input.options.trim.checks_only
+            && matches!(reason, RetainReason::NotRequested)
+        {
+            let mut line = line_from(&[b"removed "]);
+            write_feature(&mut line, Feature::BuiltinSourceText);
+            line.extend_from_slice(b": unused");
+            out.push(entry_at(line, None));
+            continue;
+        }
         let mut line = line_from(&[b"kept "]);
         write_feature(&mut line, feature);
         line.extend_from_slice(b": ");

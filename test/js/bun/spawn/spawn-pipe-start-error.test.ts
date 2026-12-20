@@ -682,7 +682,7 @@ test.skipIf(!isLinux || !cc)(
   },
 );
 
-test.skipIf(!isLinux || !cc)("child_process emits error, exit and close when the pidfd fails to register", async () => {
+test.skipIf(!isLinux || !cc || isOHOS)("child_process emits error, exit and close when the pidfd fails to register", async () => {
   await using proc = Bun.spawn({
     cmd: [
       bunExe(),

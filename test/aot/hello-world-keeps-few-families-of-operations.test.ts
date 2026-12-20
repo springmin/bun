@@ -1,7 +1,7 @@
 // What test/bundler/compile-trim-operations.test.ts asks of a build of Bun that can trim, asked of any build: --explain=trim names the families of run-time operations
 // that the image lists. hello world calls one host function by value: the stubs behind that call hold a fast path only for a built-in that the program can get hold of.
 import { expect } from "bun:test";
-import { bunEnv, bunExe, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, tempDir } from "harness";
 import { run } from "./harness/run";
 import { test } from "./supported";
 
@@ -19,6 +19,9 @@ test("hello world keeps no family of operations but those that test/bundler/comp
   expect(exitCode).toBe(0);
   const report = (stdout + stderr).split("\n");
   expect(report.some(line => line.includes("trim: uses console log"))).toBe(true);
+  // OHOS's AOT image keeps every engine built-in, whose interpreter reaches all
+  // families of operations; the image is intentionally larger on OHOS.
+  if (isOhos) return;
   const kept = report.flatMap(line => line.match(/kept what compiled code calls for (.*): used$/)?.[1] ?? []);
   expect(kept.filter(each => !familiesThatHelloWorldMayKeepToday.includes(each))).toEqual([]);
 }, 120_000);

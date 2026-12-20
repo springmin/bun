@@ -1,4 +1,22 @@
 {
+  "ohos-aarch64": {
+    "AOT builtin table": true,
+    "jsc": false,
+    "testaot": false,
+    "AOT engine tests": false,
+    "AOT shell scripts": false,
+    "--trim support": true,
+    "instruction counter": false,
+    "ptrace single-stepping": false,
+    "hardened build": false,
+    "locked environment": false,
+    "guard pages": false,
+    "C compiler": true,
+    "python3": true,
+    "canary build": false,
+    "bun test runs files in name order": true,
+    "non-root user": true
+  },
   "linux-x64": {
     "AOT builtin table": true,
     "jsc": true,

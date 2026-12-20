@@ -108,7 +108,14 @@ export function byUse(part: number, parts: number) {
     for (const name of programNames.filter(mine)) {
       const options = optionsAt(join(programs, name + ".json"));
       const features = featuresOf(name, options);
-      const declare = isWindows && options.posix ? test.skip : options.failsToday !== undefined ? test.failing : test;
+      // OHOS's sandbox denies scandir("/") and cd "/" used by these programs.
+      const unavailableOnOhos = isOhos && (name === "shell" || name === "fs-stats");
+      const declare =
+        unavailableOnOhos || (isWindows && options.posix)
+          ? test.skip
+          : options.failsToday !== undefined
+            ? test.failing
+            : test;
       declare(
         `${name}: the program prints what it prints in plain Bun, and its executable has ${features.join(", ") || "what it needs"}`,
         () =>

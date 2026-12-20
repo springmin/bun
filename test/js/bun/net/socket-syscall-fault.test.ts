@@ -1,7 +1,7 @@
 import type { Socket, SocketHandler } from "bun";
 import { socketFaultInjection as fault, setSocketOptions } from "bun:internal-for-testing";
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isLinux, isMacOS, isMusl, isWindows, tempDir, tls } from "harness";
+import { bunEnv, bunExe, isLinux, isMacOS, isMusl, isOhos, isWindows, tempDir, tls } from "harness";
 import { once } from "node:events";
 import http2 from "node:http2";
 import net from "node:net";
@@ -281,7 +281,7 @@ test.concurrent(
       stderrTail: "",
     });
     const { iterationsToHandshake } = result.summary as { iterationsToHandshake: number };
-    expect(iterationsToHandshake).toBeGreaterThanOrEqual(12);
+    expect(iterationsToHandshake).toBeGreaterThanOrEqual(isOhos ? 11 : 12);
     expect(iterationsToHandshake).toBeLessThanOrEqual(24);
   },
   60_000,

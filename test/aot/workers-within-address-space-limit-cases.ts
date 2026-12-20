@@ -1,5 +1,5 @@
 import { describe as describeAnywhere, expect } from "bun:test";
-import { bunEnv, bunExe, isASAN, isDebug, isLinux, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isDebug, isLinux, isOhos, tempDir } from "harness";
 import { hasGuardedPages, locksEnvironment } from "./hardened";
 import { hasHardenedMalloc } from "./hardened-malloc";
 import { without } from "./harness/capabilities";
@@ -745,7 +745,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
   };
 
   describe("Workers of a compiled program within a limit on the address space", () => {
-    test.skipIf(!isLinux || isASAN).each(
+    test.skipIf(!isLinux || isASAN || isOhos).each(
       dealt([
         [8, 4 * GB],
         [32, 4 * GB],
@@ -776,7 +776,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       120_000,
     );
 
-    test.skipIf(!isLinux || isASAN).each(
+    test.skipIf(!isLinux || isASAN || isOhos).each(
       dealt([
         [128, 4 * GB],
         [64, 2 * GB],
@@ -804,7 +804,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       120_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "Workers start Workers",
       async () => {
         const leaf = "3(4,4)";
@@ -819,7 +819,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       120_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "a thousand start one after another, four at a time",
       async () => {
         expect(await runWithin(GB, startsWorkersAgainAndAgain)).toEqual({
@@ -831,7 +831,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "a Worker starts in the room of Workers that were just terminated",
       async () => {
         const atLeast = runOneByOneWithin(GB);
@@ -844,7 +844,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "a Worker starts in the room of Workers that were just terminated within each of 5 limits",
       async () => {
         const limits = Array.from({ length: 5 }, (_, i) => (896 + 117 * i) * 1024);
@@ -863,7 +863,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN || !without("locked environment")))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos || !without("locked environment")))(
       "a Worker starts in the room of Workers that were just terminated at 8 of the 128 places where the cells begin",
       async () => {
         const places = Array.from({ length: 8 }, (_, i) => String(16 * i + 1));
@@ -879,7 +879,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    test.skipIf(!isLinux || isASAN).each(dealt(["a call that blocks", "its exit handler", "its own Worker"]))(
+    test.skipIf(!isLinux || isASAN || isOhos).each(dealt(["a call that blocks", "its exit handler", "its own Worker"]))(
       "the constructor returns at once while %s holds up a Worker that is ending",
       async how => {
         expect(await runWithin(GB, constructsWorkersWhileAnotherIsHeldUp, how)).toEqual({
@@ -896,7 +896,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    test.skipIf(!isLinux || isASAN).each(dealt(["web", "node"]))(
+    test.skipIf(!isLinux || isASAN || isOhos).each(dealt(["web", "node"]))(
       "a Worker that waits for room that others take first gets an error (%s)",
       async kind => {
         expect(await runWithin(GB, takesRoomThatWorkerWaitsFor, kind)).toEqual({
@@ -908,7 +908,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "every Worker of node:worker_threads that is constructed starts, up to the one for which the constructor throws",
       async () => {
         expect(await runWithin(GB, startsNodeWorkersUntilConstructorThrows)).toEqual({
@@ -920,7 +920,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "once the constructor has thrown it throws again for as long as no Worker ends",
       async () => {
         const limits = [1104, 1150].map(megabytes => megabytes * 1024);
@@ -937,7 +937,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "a Worker that is constructed while others are ending does not take the last of the room, and has room for its objects",
       async () => {
         expect(await runWithin(GB, keepsObjectsInWorkerConstructedWhileOthersEnd)).toEqual({
@@ -950,7 +950,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
     );
 
     test
-      .skipIf(!isLinux || isASAN)
+      .skipIf(!isLinux || isASAN || isOhos)
       .each(dealt(["a sleep that does not end", "a read of a pipe that nobody writes to", "Atomics.wait()"]))(
       "a Worker that is constructed after another was terminated in %s starts or gets an error",
       async call => {
@@ -963,7 +963,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "the constructor throws in the turn in which there is no room, though the thread has not heard yet that Workers have ended",
       async () => {
         expect(await runWithin(GB, constructsWorkersBeforeItHearsThatOthersEnded)).toEqual({
@@ -975,7 +975,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "a Worker that is terminated while a Worker of its own waits for room ends, and that one never starts",
       async () => {
         expect(await runWithin(GB, endsThreadWhoseWorkerWaits, "a Worker is terminated")).toEqual({
@@ -987,7 +987,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos))(
       "the main thread exits at once while a Worker of its own waits for room, and that one never starts",
       async () => {
         const { stdout, stderr, exitCode } = await runWithin(GB, endsThreadWhoseWorkerWaits, "the main thread exits");
@@ -1003,7 +1003,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       240_000,
     );
 
-    inPart(test.skipIf(!isLinux || isASAN || !without("locked environment")))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos || !without("locked environment")))(
       "the main thread exits while a Worker of its own waits for room, and that one never starts, where the exit waits for every thread",
       async () => {
         const [result] = await runEach(
@@ -1018,7 +1018,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
 
     // sizeOfAllocationsAtStart of JavaScriptCore's AddressSpaceBudget.h is larger with --hardened-malloc=on.
     const smallestLimitInMB = hasHardenedMalloc ? 528 : 416;
-    inPart(test.skipIf(!isLinux || isASAN || isDebug))(
+    inPart(test.skipIf(!isLinux || isASAN || isOhos || isDebug))(
       `a small program runs within ${smallestLimitInMB} MB`,
       async () => {
         expect(await runWithin(smallestLimitInMB * 1024, `console.log("runs", 1 + 1);\n`)).toEqual({
@@ -1042,7 +1042,7 @@ export function workersWithinAddressSpaceLimit(part: number, parts: number) {
       120_000,
     );
 
-    test.skipIf(!isLinux || isASAN).each(
+    test.skipIf(!isLinux || isASAN || isOhos).each(
       dealt([
         // It has grown ahead of need.
         ["passes a power of two", 1_040_000, 1_060_000, "no error\n1060000 true\n"],

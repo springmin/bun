@@ -389,6 +389,10 @@ exec "$LLVM_HOME/bin/clang++" --target=aarch64-linux-ohos --sysroot="$SYSROOT" "
 CROSSXX
   chmod 755 "$bin_dir/aarch64-linux-ohos-clang++"
 
+  # cc/c++ -> LLVM 23 OHOS wrappers (Node 26 node-gyp headers need libc++ 23)
+  cp -f "$bin_dir/aarch64-linux-ohos-clang" "$bin_dir/cc"
+  cp -f "$bin_dir/aarch64-linux-ohos-clang++" "$bin_dir/c++"
+
   # strip → llvm-strip
   ln -sf "$LLVM_HOME/bin/llvm-strip" "$bin_dir/strip" 2>/dev/null || true
 

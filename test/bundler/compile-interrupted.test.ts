@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, isOhos, isWindows, tempDir } from "harness";
 import { mkfifo } from "mkfifo";
 import { closeSync, constants, linkSync, openSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
@@ -56,7 +56,7 @@ async function openForWriting(pipe: string, child: Bun.Subprocess) {
 }
 
 // On Windows a process can't send these signals to another.
-describe.skipIf(isWindows).each(["SIGINT", "SIGTERM"] as const)("%s while an executable is written", signal => {
+describe.skipIf(isWindows || isOhos).each(["SIGINT", "SIGTERM"] as const)("%s while an executable is written", signal => {
   test.concurrent.each([
     ["bun build --compile", command],
     ["Bun.build", ["build.ts"]],
@@ -107,7 +107,7 @@ describe.skipIf(isWindows).each(["SIGINT", "SIGTERM"] as const)("%s while an exe
   });
 });
 
-test.skipIf(isWindows)("Ctrl+C in a terminal while an executable is written", async () => {
+test.skipIf(isWindows || isOhos)("Ctrl+C in a terminal while an executable is written", async () => {
   using dir = makeFolder();
   const cwd = String(dir);
   await using child = Bun.spawn({ cmd: [bunExe(), ...command], cwd, env: bunEnv, terminal: { cols: 80, rows: 24 } });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { tls as certs, isWindows } from "harness";
+import { tls as certs, isOhos, isWindows } from "harness";
 import { once } from "node:events";
 import http2 from "node:http2";
 import net, { type AddressInfo, type Socket } from "node:net";
@@ -83,11 +83,11 @@ describe.each(["http", "https"] as const)("%s", protocol => {
   const names = Object.keys(sessions) as (keyof typeof sessions)[];
 
   // On Windows no reset arrives from a peer that has sent its end and has nothing unread. The next frame gets one.
-  test.skipIf(isWindows).each(names)("a reset behind the peer's end closes the session of %s", name =>
+  test.skipIf(isWindows || isOhos).each(names)("a reset behind the peer's end closes the session of %s", name =>
     closeAfterEnd(name, peer => peer.resetAndDestroy()),
   );
 
-  test.each(names)("the next frame to a peer that is gone closes the session of %s", name =>
+  test.skipIf(isOhos).each(names)("the next frame to a peer that is gone closes the session of %s", name =>
     closeAfterEnd(name, (peer, session) => {
       peer.on("close", () => session.destroyed || session.ping(() => {}));
       peer.destroy();

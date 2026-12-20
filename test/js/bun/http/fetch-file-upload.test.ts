@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, getFDCount, isLinux, isPosix, isWindows, tempDir, tls, withoutAggressiveGC } from "harness";
+import { bunEnv, bunExe, getFDCount, isLinux, isOhos, isPosix, isWindows, tempDir, tls, withoutAggressiveGC } from "harness";
 import { mkfifo } from "mkfifo";
 import { once } from "node:events";
 import {
@@ -705,7 +705,8 @@ describe.skipIf(!isLinux)("a procfs file, which is a regular file with st_size 0
        console.log(JSON.stringify({ code: error.code, syscall: error.syscall }));`,
       );
       expect(stderr).toBe("");
-      expect(JSON.parse(stdout)).toEqual({ code: "ENOMEM", syscall: "read" });
+      // OHOS refuses /proc/self/pagemap reads with EPERM before the buffer limit.
+      expect(JSON.parse(stdout)).toEqual({ code: isOhos ? "EPERM" : "ENOMEM", syscall: "read" });
       expect(exitCode).toBe(0);
     });
 });

@@ -31,8 +31,16 @@ export const capabilities = [
 ] as const;
 export type Capability = (typeof capabilities)[number];
 
+// Bun reports "linux" on OpenHarmony; keep in sync with isOHOS in test/harness.ts.
+const isOhosHost =
+  process.env.BUN_OHOS === "1" ||
+  (process.platform === "linux" &&
+    process.arch === "arm64" &&
+    existsSync("/system/lib/ld-musl-aarch64.so.1"));
 const {
-  EXPECTED_PLATFORM_OS: os = { darwin: "darwin", win32: "windows" }[process.platform as string] ?? process.platform,
+  EXPECTED_PLATFORM_OS: os = isOhosHost
+    ? "ohos"
+    : ({ darwin: "darwin", win32: "windows" }[process.platform as string] ?? process.platform),
   EXPECTED_PLATFORM_ARCH: arch = process.arch === "arm64" ? "aarch64" : process.arch,
   EXPECTED_PLATFORM_ABI: abi = existsSync("/etc/alpine-release") ? "musl" : undefined,
   EXPECTED_PLATFORM_PROFILE: profile = /asan|debug/.exec(basename(process.execPath))?.[0],

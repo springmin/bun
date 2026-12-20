@@ -459,7 +459,11 @@ const IS_UV_FS_COPYFILE_DISABLED =
     const makeBytes = size => Buffer.alloc(size, Buffer.from(Array.from({ length: 251 }, (_, i) => i)));
     const names = {
       "its own path": source => source,
-      "a hard link": source => (fs.linkSync(source, source + ".link"), source + ".link"),
+      // OHOS linkat falls back to copying (no hard links in the sandbox), so
+      // writing through one path does not update the other.
+      ...(isWindows || isOhos
+        ? {}
+        : { "a hard link": source => (fs.linkSync(source, source + ".link"), source + ".link") }),
       ...(isWindows
         ? {}
         : { "a symbolic link": source => (fs.symlinkSync(source, source + ".link"), source + ".link") }),
@@ -2097,7 +2101,7 @@ int posix_fadvise(int fd, off_t offset, off_t len, int advice) {
       }
     });
 
-    describe.skipIf(process.platform !== "linux")("a direct stream that catches a write error", () => {
+    describe.skipIf(process.platform !== "linux" || isOhos)("a direct stream that catches a write error", () => {
       const write = onError => {
         const body = new ReadableStream({
           type: "direct",

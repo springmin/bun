@@ -1,5 +1,5 @@
 import { expect } from "bun:test";
-import { bunEnv, bunExe, isASAN, isLinux, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, isASAN, isLinux, isOhos, isWindows, tempDir } from "harness";
 import { chmodSync, cpSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { cCompiler, without } from "./harness/capabilities";
@@ -169,7 +169,7 @@ console.log(numbers.add(40, 2), createRequire(import.meta.url)("./beside.node").
     120_000,
   );
 
-  test.skipIf(!!without("C compiler") || !isLinux)(
+  test.skipIf(!!without("C compiler") || !isLinux || isOhos)(
     "a library beside an addon",
     async () => {
       using dir = tempDir("aot-library-beside-addon", {

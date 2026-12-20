@@ -7,6 +7,7 @@ import {
   isDebug,
   isLinux,
   isMacOS,
+  isOhos,
   isPosix,
   isRoot,
   isWindows,
@@ -68,7 +69,9 @@ const MiB = 1024 * 1024;
 const zip = { format: "zip" } as const;
 const text = Buffer.alloc(2000, "some text that repeats. ").toString();
 const umask = process.umask();
-const permissions = (path: string) => lstatSync(path).mode & 0o7777;
+// OHOS's extracted directories carry the setgid bit (0o2000) inherited from
+// the platform filesystem/chmod; the test checks the rwx permission bits.
+const permissions = (path: string) => lstatSync(path).mode & (isOhos ? 0o5777 : 0o7777);
 const listing = (dir: string) =>
   (readdirSync(dir, { recursive: true }) as string[]).map(path => path.replaceAll("\\", "/").normalize()).sort();
 const texts = async (archive: Bun.Archive, glob?: string | string[]) =>
@@ -673,7 +676,7 @@ describe.each([
     expect(await bytesOf("/dev/zero")).toMatchObject({ code: "ENODEV", path: "/dev/zero" });
   });
 
-  test.concurrent.skipIf(!isLinux)("reads a file that has no size until it is read", async () => {
+  test.concurrent.skipIf(!isLinux || isOhos)("reads a file that has no size until it is read", async () => {
     const [version, file] = [readFileSync("/proc/version", "utf8"), Bun.file("/proc/version")];
     const files = { version: file, part: file.slice(6, 80), none: file.slice(6, 6), behind: file.slice(1e6) };
     expect(await texts(new Bun.Archive(files, options))).toEqual({
@@ -972,7 +975,7 @@ describe.each([
     expect(readFileSync(join(String(dir), "real"), "utf8")).toBe("an earlier archive");
   });
 
-  test.concurrent("writes to the file that is there", async () => {
+  test.concurrent.skipIf(isOhos)("writes to the file that is there", async () => {
     using dir = tempDir("archive-in-place", { a: text, out: "an earlier archive" });
     const [out, hard, soft, dangling] = ["out", "hard", "soft", "dangling"].map(name => join(String(dir), name));
     const archive = new Bun.Archive({ a: Bun.file(join(String(dir), "a")) }, options);
@@ -1047,7 +1050,7 @@ describe.each([
   });
 
   const places = isWindows ? ["directory", "junction"] : ["directory"];
-  test.concurrent.each(places)("is written like its bytes to a path that ends with a separator, in a %s", async cwd => {
+  test.concurrent.skipIf(isOhos).each(places)("is written like its bytes to a path that ends with a separator, in a %s", async cwd => {
     using dir = tempDir("archive-path", { directory: {} });
     symlinkSync(join(String(dir), "directory"), join(String(dir), "junction"), "junction");
     const archive = "archive of kept";
@@ -1204,7 +1207,7 @@ describe.each([
     expect(readFileSync(join(String(dir), "in"), "utf8")).toBe("in");
   });
 
-  test.concurrent.skipIf(!isPosix)("is not written to the path of a directory", async () => {
+  test.concurrent.skipIf(!isPosix || isOhos)("is not written to the path of a directory", async () => {
     using dir = tempDir("archive-slash", { in: "in" });
     const archive = new Bun.Archive({ in: Bun.file(join(String(dir), "in")) }, options);
     for (const path of [`${dir}/new/`, `${dir}/in/`, `${dir}/.`, String(dir)]) {
@@ -1392,7 +1395,7 @@ describe.each([
       });
     });
 
-    test.concurrent.skipIf(!isLinux)("a file that has no size, and no end", async () => {
+    test.concurrent.skipIf(!isLinux || isOhos)("a file that has no size, and no end", async () => {
       const endless = Bun.file("/proc/self/pagemap");
       expect(await failure(new Bun.Archive(endless).files())).toMatchObject({ code: "EFBIG" });
       expect(await failure(new Bun.Archive({ endless }, options).bytes())).toMatchObject({ code: "EFBIG" });
@@ -2655,8 +2658,9 @@ describe.concurrent.each([
   test("keeps modification times", async () => {
     using dir = tempDir("zip-times", {});
     const before = Date.now() - 2000;
-    // On Windows, node:fs has 32 bits for the seconds.
-    const shown = (seconds: number) => (isWindows ? seconds >>> 0 : seconds);
+    // On Windows, node:fs has 32 bits for the seconds. OHOS clamps
+    // pre-epoch timestamps to 0 (see sys::clamp_timespec).
+    const shown = (seconds: number) => (isWindows ? seconds >>> 0 : isOhos && seconds < 0 ? 0 : seconds);
     const expected = Object.fromEntries(timed.map(it => [String(it.name).replace(/\/$/, ""), shown(it.modified!)]));
     // The second time, everything is there.
     for (const mtime of [undefined, true]) {

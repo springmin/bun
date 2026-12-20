@@ -1,7 +1,7 @@
 import type { Socket } from "bun";
 import { socketFaultInjection as fault } from "bun:internal-for-testing";
 import { afterEach, describe, expect, test } from "bun:test";
-import { bunEnv, bunExe, tls as certs, isMacOS, isWindows, tempDir } from "harness";
+import { bunEnv, bunExe, tls as certs, isMacOS, isOhos, isWindows, tempDir } from "harness";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import https from "node:https";
@@ -509,14 +509,16 @@ describe.skipIf(isWindows)("a TLS socket closed behind a write that the peer doe
 
 // The client's request is in the server's receive buffer before the server writes and closes. The server does not get back
 // to its loop before the client has read all that there is, so a close that has to wait finds the request unread too.
-test.skipIf(isWindows).each([
-  ["close", "TLSv1.2", 4],
-  ["close", "TLSv1.3", 4],
-  ["close", "no TLS", 4],
-  ["close", "no TLS", 1024 * 1024],
-  ["end", "no TLS", 4],
-  ["end", "no TLS", 1024 * 1024],
-] as const)(
+test.skipIf(isWindows).each(
+  ([
+    ["close", "TLSv1.2", 4],
+    ["close", "TLSv1.3", 4],
+    ["close", "no TLS", 4],
+    ["close", "no TLS", 1024 * 1024],
+    ["end", "no TLS", 4],
+    ["end", "no TLS", 1024 * 1024],
+  ] as const).filter(([, version]) => !(isOhos && version === "no TLS")),
+)(
   "%s() behind a write sends all of it and a FIN, also over an unread request (%s, %d bytes)",
   async (how, version, requestBytes) => {
     using dir = tempDir("tls-close-unread", {
